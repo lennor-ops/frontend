@@ -1,0 +1,114 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useUserStore } from '@/stores/user'
+
+/**
+ * 路由表
+ * meta.tabbar  : 是否显示底部 TabBar
+ * meta.requiresAuth : 是否需要登录
+ * meta.title   : 浏览器标题
+ */
+const routes = [
+  {
+    path: '/',
+    name: 'home',
+    component: () => import('@/views/Home.vue'),
+    meta: { tabbar: true, title: '首页' }
+  },
+  {
+    path: '/topics',
+    name: 'topics',
+    component: () => import('@/views/Topics.vue'),
+    meta: { tabbar: true, title: '板块' }
+  },
+  {
+    path: '/publish',
+    name: 'publish',
+    component: () => import('@/views/Publish.vue'),
+    meta: { tabbar: true, requiresAuth: true, title: '发布' }
+  },
+  {
+    path: '/notifications',
+    name: 'notifications',
+    component: () => import('@/views/Notifications.vue'),
+    meta: { tabbar: true, requiresAuth: true, title: '消息' }
+  },
+  {
+    path: '/me',
+    name: 'me',
+    component: () => import('@/views/Me.vue'),
+    meta: { tabbar: true, requiresAuth: true, title: '我的' }
+  },
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/Login.vue'),
+    meta: { title: '登录' }
+  },
+  {
+    path: '/topic/:slug',
+    name: 'topic-detail',
+    component: () => import('@/views/TopicDetail.vue'),
+    meta: { title: '板块详情' }
+  },
+  {
+    path: '/post/:id',
+    name: 'post-detail',
+    component: () => import('@/views/PostDetail.vue'),
+    meta: { title: '帖子详情' }
+  },
+  {
+    path: '/user/:id',
+    name: 'user-profile',
+    component: () => import('@/views/UserProfile.vue'),
+    meta: { title: '用户主页' }
+  },
+  {
+    path: '/admin',
+    name: 'admin',
+    component: () => import('@/views/Admin.vue'),
+    meta: { requiresAuth: true, title: '审核后台' }
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    redirect: '/'
+  }
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    return { top: 0 }
+  }
+})
+
+/**
+ * 登录守卫
+ * 未登录访问需要登录的页面时，带上 redirect 参数跳转登录页
+ */
+router.beforeEach((to) => {
+  const userStore = useUserStore()
+
+  if (to.meta.requiresAuth && !userStore.isLoggedIn) {
+    return {
+      path: '/login',
+      query: { redirect: to.fullPath }
+    }
+  }
+
+  // 已登录用户访问登录页，直接回首页
+  if (to.path === '/login' && userStore.isLoggedIn) {
+    return { path: '/' }
+  }
+
+  return true
+})
+
+router.afterEach((to) => {
+  const baseTitle = '黑盒游戏社区'
+  document.title = to.meta.title ? `${to.meta.title} · ${baseTitle}` : baseTitle
+})
+
+export default router

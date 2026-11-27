@@ -1,0 +1,397 @@
+<template>
+  <div class="home-page">
+    <!-- 顶部品牌栏 -->
+    <header class="home-header">
+      <div class="home-brand">
+        <span class="home-logo">黑盒</span>
+        <div class="home-brand-text">
+          <h1>游戏社区</h1>
+          <p>{{ isLoggedIn ? '看看关注的人都在聊什么' : '发现全站热门游戏话题' }}</p>
+        </div>
+      </div>
+
+      <button v-if="!isLoggedIn" type="button" class="home-login-btn" @click="goLogin">
+        登录
+      </button>
+      <button v-else type="button" class="home-avatar-btn" aria-label="我的主页" @click="goMe">
+        <span class="avatar-box home-avatar">
+          <span>{{ firstChar(userStore.displayName) }}</span>
+          <img
+            v-if="userStore.user && userStore.user.avatarUrl && !homeAvatarBroken"
+            :src="userStore.user.avatarUrl"
+            alt=""
+            @error="homeAvatarBroken = true"
+          />
+        </span>
+      </button>
+    </header>
+
+    <!-- 未登录提示 -->
+    <div v-if="!isLoggedIn" class="home-guest-tip">
+      <van-icon name="fire-o" />
+      <span>当前未登录，正在展示全站热门内容</span>
+      <button type="button" @click="goLogin">去登录</button>
+    </div>
+
+    <van-pull-refresh v-model="refreshing" class="home-refresh" @refresh="onRefresh">
+      <div class="home-body">
+        <!-- 加载失败（列表为空） -->
+        <EmptyState
+          v-if="showErrorEmpty"
+          error
+          description="动态加载失败"
+          @retry="retry"
+        />
+
+        <!-- 空列表 -->
+        <EmptyState
+          v-else-if="showEmpty"
+          :loading="initialLoading"
+          :description="isLoggedIn ? '关注一些玩家，动态会出现在这里' : '暂时没有热门内容'"
+        />
+
+        <template v-else>
+          <van-list
+            ref="listRef"
+            v-model:loading="loading"
+            :finished="finished"
+            :finished-text="finishedText"
+            :immediate-check="false"
+            @load="onLoad"
+          >
+            <div class="post-list">
+              <PostCard v-for="post in posts" :key="post.id" :post="post" />
+            </div>
+          </van-list>
+
+          <!-- 分页加载失败 -->
+          <div v-if="loadError && posts.length" class="list-error">
+            <span>加载失败</span>
+            <van-button
+              class="list-error__btn"
+              size="mini"
+              plain
+              type="primary"
+              round
+              @click="retry"
+            >
+              重试
+            </van-button>
+          </div>
+
+          <!-- 未登录热门列表底部引导 -->
+          <div v-if="!isLoggedIn && posts.length" class="home-guest-footer">
+            <p>以上为各板块热门内容</p>
+            <van-button size="small" round type="primary" plain @click="goLogin">
+              登录查看完整动态
+            </van-button>
+          </div>
+        </template>
+      </div>
+    </van-pull-refresh>
+  </div>
+</template>
+
+<script setup>
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { postApi, topicApi, PAGE_SIZE } from '@/api'
+import { useUserStore } from '@/stores/user'
+import { firstChar } from '@/utils/format'
+import PostCard from '@/components/PostCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+
+const router = useRouter()
+const userStore = useUserStore()
+
+const posts = ref([])
+const loading = ref(false)
+const finished = ref(false)
+const refreshing = ref(false)
+const initialLoading = ref(false)
+const loadError = ref(false)
+/** 顶部当前用户头像加载失败时退回首字 */
+const homeAvatarBroken = ref(false)
+
+const nextCursor = ref('')
+const listRef = ref(null)
+
+/** 请求序号：快速切换 / 刷新时丢弃过期响应 */
+let fetchSeq = 0
+
+const isLoggedIn = computed(() => userStore.isLoggedIn)
+
+const showEmpty = computed(
+  () => !initialLoading.value && !loadError.value && posts.value.length === 0 && finished.value
+)
+
+const showErrorEmpty = computed(() => loadError.value && posts.value.length === 0)
+
+const finishedText = computed(() => {
+  if (!posts.value.length) return ''
+  if (!isLoggedIn.value) return ''
+  return finished.value ? '没有更多了' : ''
+})
+
+/* ============================ 数据加载 ============================ */
+
+/**
+ * 未登录时的热门降级方案。
+ * 后端契约里没有"全站热门"接口，这里取前 3 个板块的热门帖合并排序，
+ * 只做单页展示；登录后走 /feed 才是完整的分页信息流。
+ */
+async function loadHotContent() {
+  const topics = await topicApi.getTopics()
+  const picked = Array.isArray(topics) ? topics.slice(0, 3) : []
+  if (!picked.length) {
+    return []
+  }
+
+  const results = await Promise.allSettled(
+    picked.map((topic) => postApi.getTopicPosts(topic.slug, { sort: 'hot', size: 10 }))
+  )
+
+  let successCount = 0
+  const merged = []
+  const seen = new Set()
+
+  results.forEach((result) => {
+    if (result.status !== 'fulfilled') return
+    const data = result.value
+    const items = data && Array.isArray(data.items) ? data.items : []
+    successCount += 1
+    items.forEach((item) => {
+      if (!item || item.id === undefined || item.id === null) return
+      if (seen.has(item.id)) return
+      seen.add(item.id)
+      merged.push(item)
+    })
+  })
+
+  if (successCount === 0) {
+    throw new Error('热门内容加载失败')
+  }
+
+  merged.sort((a, b) => (Number(b.likeCount) || 0) - (Number(a.likeCount) || 0))
+  return merged
+}
+
+/**
+ * 获取一页数据
+ * @param {boolean} reset 是否重置列表
+ */
+async function fetchList(reset = false) {
+  const seq = ++fetchSeq
+  loadError.value = false
+  const isFirstPage = posts.value.length === 0
+  if (isFirstPage) initialLoading.value = true
+
+  try {
+    if (!isLoggedIn.value) {
+      // 未登录直接走热门降级，避免请求 /feed 触发 401 跳登录
+      const items = await loadHotContent()
+      if (seq !== fetchSeq) return
+      posts.value = items
+      nextCursor.value = ''
+      finished.value = true
+    } else {
+      const data = await postApi.getFeed({
+        cursor: reset ? '' : nextCursor.value,
+        size: PAGE_SIZE
+      })
+      if (seq !== fetchSeq) return
+      const items = data && Array.isArray(data.items) ? data.items : []
+      posts.value = reset || isFirstPage ? items : posts.value.concat(items)
+      nextCursor.value = (data && data.nextCursor) || ''
+      // nextCursor 为空时即使 hasMore 为 true 也无法继续翻页，直接结束
+      finished.value = !(data && data.hasMore) || !nextCursor.value
+    }
+  } catch (e) {
+    if (seq !== fetchSeq) return
+    loadError.value = true
+    // 停止 van-list 自动重试，等用户点击重试
+    finished.value = true
+  } finally {
+    if (seq === fetchSeq) {
+      loading.value = false
+      initialLoading.value = false
+      refreshing.value = false
+    }
+  }
+}
+
+/** van-list 触底加载 */
+async function onLoad() {
+  if (finished.value) {
+    loading.value = false
+    return
+  }
+  if (loading.value) return
+  loading.value = true
+  await fetchList(false)
+}
+
+/** 下拉刷新：重置全部状态后重新拉第一页 */
+async function onRefresh() {
+  refreshing.value = true
+  loadError.value = false
+  finished.value = false
+  nextCursor.value = ''
+  posts.value = []
+  initialLoading.value = true
+  await fetchList(true)
+  await nextTick()
+  listRef.value?.check?.()
+}
+
+/** 重新加载（用于错误重试） */
+function retry() {
+  loadError.value = false
+  finished.value = false
+  nextCursor.value = ''
+  posts.value = []
+  loading.value = true
+  fetchList(true)
+}
+
+/* ============================ 导航 ============================ */
+
+function goLogin() {
+  router.push({ path: '/login', query: { redirect: '/' } })
+}
+
+function goMe() {
+  router.push('/me')
+}
+
+onMounted(() => {
+  loading.value = true
+  fetchList(true)
+})
+</script>
+
+<style scoped>
+.home-page {
+  min-height: 100vh;
+  padding-bottom: 8px;
+}
+
+.home-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 10px;
+  background: #fff;
+}
+
+.home-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.home-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1989fa, #39c5bb);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  flex: none;
+}
+
+.home-brand-text h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #323233;
+}
+
+.home-brand-text p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #969799;
+}
+
+.home-login-btn {
+  flex: none;
+  padding: 5px 16px;
+  border: 1px solid #1989fa;
+  border-radius: 999px;
+  background: #fff;
+  color: #1989fa;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.home-avatar-btn {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.home-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+
+.home-guest-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 4px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff7e8;
+  color: #ed6a0c;
+  font-size: 12px;
+}
+
+.home-guest-tip span {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-guest-tip button {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1989fa;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.home-refresh {
+  min-height: calc(100vh - 110px);
+}
+
+.home-body {
+  padding: 10px 12px;
+}
+
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-guest-footer {
+  padding: 18px 0 10px;
+  text-align: center;
+}
+
+.home-guest-footer p {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: #969799;
+}
+</style>

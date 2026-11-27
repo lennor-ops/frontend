@@ -1,0 +1,1084 @@
+<template>
+  <div class="post-detail-page">
+    <van-nav-bar
+      title="帖子详情"
+      left-arrow
+      fixed
+      placeholder
+      safe-area-inset-top
+      @click-left="goBack"
+    >
+      <template #right>
+        <button
+          v-if="post && post.isMine"
+          type="button"
+          class="nav-action nav-action--danger"
+          @click="deletePost"
+        >
+          删除
+        </button>
+        <button
+          v-else-if="post"
+          type="button"
+          class="nav-action"
+          @click="openReport"
+        >
+          举报
+        </button>
+      </template>
+    </van-nav-bar>
+
+    <!-- 加载中 -->
+    <div v-if="loading" class="page-loading">
+      <van-loading size="24px" vertical>加载中...</van-loading>
+    </div>
+
+    <!-- 加载失败 -->
+    <EmptyState
+      v-else-if="error || !post"
+      error
+      description="帖子不存在或加载失败"
+      @retry="loadPost"
+    />
+
+    <template v-else>
+      <!-- 正文 -->
+      <article class="post-article">
+        <h1 class="post-title">{{ post.title || '无标题' }}</h1>
+
+        <div class="post-author">
+          <button type="button" class="post-author__left" @click="goAuthor">
+            <span class="avatar-box post-author__avatar">
+              <span>{{ firstChar(post.authorNickname) }}</span>
+              <img
+                v-if="post.authorAvatar && !avatarBroken"
+                :src="post.authorAvatar"
+                alt=""
+                @error="avatarBroken = true"
+              />
+            </span>
+            <span class="post-author__info">
+              <span class="post-author__name ellipsis">{{ post.authorNickname || '匿名玩家' }}</span>
+              <span class="post-author__time">
+                {{ formatTime(post.publishedAt || post.createdAt) }}
+                <template v-if="post.topicName"> · {{ post.topicName }}</template>
+              </span>
+            </span>
+          </button>
+
+          <van-button
+            v-if="!post.isMine"
+            size="small"
+            round
+            :type="isFollowing ? 'default' : 'primary'"
+            :loading="followLoading"
+            @click="toggleFollow"
+          >
+            {{ isFollowing ? '已关注' : '关注' }}
+          </van-button>
+        </div>
+
+        <!-- 审核状态提示 -->
+        <div v-if="statusTip" class="post-status-tip" :class="`is-${post.status}`">
+          <van-icon name="warning-o" />
+          <span>{{ statusTip }}</span>
+        </div>
+
+        <!-- 正文：纯文本插值 + pre-wrap，禁止 v-html -->
+        <div class="post-content">{{ post.content || '' }}</div>
+
+        <!-- 图片列表 -->
+        <div
+          v-if="imageList.length"
+          class="post-images"
+          :class="{ 'is-single': imageList.length === 1 }"
+        >
+          <div
+            v-for="(image, index) in imageList"
+            :key="`${image}-${index}`"
+            class="post-image-item"
+            @click="previewImage(index)"
+          >
+            <van-image :src="image" fit="cover" width="100%" height="100%" radius="8">
+              <template #error>
+                <div class="image-error">图片加载失败</div>
+              </template>
+              <template #loading>
+                <div class="image-error">加载中</div>
+              </template>
+            </van-image>
+          </div>
+        </div>
+
+        <!-- 浏览数据 -->
+        <div class="post-meta">
+          <span>
+            <van-icon name="eye-o" />
+            {{ formatCount(post.viewCount) }} 次浏览
+          </span>
+          <span>{{ formatTime(post.createdAt) }}</span>
+        </div>
+      </article>
+
+      <!-- 操作栏 -->
+      <div class="post-action-bar">
+        <button
+          type="button"
+          class="post-action"
+          :class="{ 'is-active': post.liked }"
+          :disabled="likeLoading"
+          @click="toggleLike"
+        >
+          <van-icon :name="post.liked ? 'like' : 'like-o'" size="20" />
+          <span>{{ formatCount(post.likeCount) }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="post-action"
+          :class="{ 'is-collected': post.collected }"
+          :disabled="collectLoading"
+          @click="toggleCollect"
+        >
+          <van-icon :name="post.collected ? 'star' : 'star-o'" size="20" />
+          <span>{{ post.collected ? '已收藏' : '收藏' }}</span>
+        </button>
+
+        <button type="button" class="post-action" @click="scrollToComments">
+          <van-icon name="comment-o" size="20" />
+          <span>{{ formatCount(post.commentCount) }}</span>
+        </button>
+      </div>
+
+      <!-- 评论区 -->
+      <section class="comment-section">
+        <div class="comment-section__head">
+          <h2>评论</h2>
+          <span class="text-secondary">共 {{ formatCount(post.commentCount) }} 条</span>
+        </div>
+
+        <EmptyState
+          v-if="commentInitialLoading"
+          loading
+          description="评论加载中"
+        />
+        <EmptyState
+          v-else-if="commentError && !comments.length"
+          error
+          description="评论加载失败"
+          @retry="retryComments"
+        />
+        <EmptyState
+          v-else-if="!comments.length"
+          description="还没有评论，来抢沙发吧"
+        />
+
+        <div v-else class="comment-list">
+          <CommentItem
+            v-for="comment in comments"
+            :key="comment.id"
+            :comment="comment"
+            :replies="getReplyState(comment.id).items"
+            :replies-expanded="getReplyState(comment.id).expanded"
+            :replies-loading="getReplyState(comment.id).loading"
+            :replies-has-more="getReplyState(comment.id).hasMore"
+            @like="toggleCommentLike"
+            @reply="startReply"
+            @delete="deleteComment"
+            @expand="expandReplies"
+            @more-replies="loadMoreReplies"
+          />
+
+          <div v-if="commentHasMore" class="comment-more">
+            <van-button
+              size="small"
+              plain
+              round
+              type="primary"
+              :loading="commentLoading"
+              @click="loadMoreComments"
+            >
+              加载更多评论
+            </van-button>
+          </div>
+          <div v-else class="comment-end">没有更多评论了</div>
+        </div>
+      </section>
+
+      <!-- 底部评论输入栏 -->
+      <div class="fixed-bottom-bar comment-bar safe-bottom">
+        <div v-if="replyTarget" class="comment-bar__reply">
+          <span class="ellipsis">回复 @{{ replyTarget.nickname }}</span>
+          <button type="button" class="comment-bar__cancel" @click="cancelReply">
+            <van-icon name="cross" />
+          </button>
+        </div>
+
+        <div class="comment-bar__row">
+          <template v-if="isLoggedIn">
+            <van-field
+              v-model="commentText"
+              class="comment-bar__field"
+              type="textarea"
+              rows="1"
+              autosize
+              maxlength="500"
+              placeholder="说点什么，友善交流..."
+            />
+            <van-button
+              size="small"
+              round
+              type="primary"
+              :loading="sendingComment"
+              :disabled="!commentText.trim()"
+              @click="sendComment"
+            >
+              发送
+            </van-button>
+          </template>
+          <button v-else type="button" class="comment-bar__login" @click="goLogin">
+            登录后参与评论
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <!-- 举报原因选择 -->
+    <van-action-sheet
+      v-model:show="showReportSheet"
+      :actions="reportActions"
+      title="举报帖子"
+      description="请选择举报原因，我们会在核实后处理"
+      cancel-text="取消"
+      close-on-click-action
+      @select="onReportSelect"
+    />
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  showConfirmDialog,
+  showImagePreview,
+  showToast
+} from 'vant'
+import { commentApi, interactionApi, postApi, reportApi, userApi } from '@/api'
+import { useUserStore } from '@/stores/user'
+import { firstChar, formatCount, formatTime } from '@/utils/format'
+import EmptyState from '@/components/EmptyState.vue'
+import CommentItem from '@/components/CommentItem.vue'
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const postId = computed(() => String(route.params.id || ''))
+
+const post = ref(null)
+const author = ref(null)
+const loading = ref(false)
+const error = ref(false)
+const avatarBroken = ref(false)
+
+const likeLoading = ref(false)
+const collectLoading = ref(false)
+const followLoading = ref(false)
+
+/* ============================ 评论状态 ============================ */
+
+const comments = ref([])
+const commentCursor = ref('')
+const commentHasMore = ref(false)
+const commentLoading = ref(false)
+const commentInitialLoading = ref(false)
+const commentError = ref(false)
+let commentFetching = false
+
+/** 楼中楼状态：rootId -> { items, expanded, loading, hasMore, nextCursor } */
+const repliesMap = reactive({})
+const EMPTY_REPLY_STATE = Object.freeze({
+  items: [],
+  expanded: false,
+  loading: false,
+  hasMore: false,
+  nextCursor: ''
+})
+
+const commentText = ref('')
+const sendingComment = ref(false)
+/** 当前回复目标：{ rootId, parentId, replyToUserId, nickname } */
+const replyTarget = ref(null)
+
+const showReportSheet = ref(false)
+const reportActions = [
+  { name: '垃圾广告', value: 'spam' },
+  { name: '色情低俗', value: 'porn' },
+  { name: '人身攻击', value: 'abuse' },
+  { name: '违法违规', value: 'illegal' },
+  { name: '其他', value: 'other' }
+]
+
+const commentLikePending = new Set()
+
+const isLoggedIn = computed(() => userStore.isLoggedIn)
+
+const isFollowing = computed(() => Boolean(author.value && author.value.followedByMe))
+
+const imageList = computed(() => {
+  if (!post.value || !Array.isArray(post.value.images)) return []
+  return post.value.images.filter((url) => typeof url === 'string' && url.trim() !== '')
+})
+
+const statusTip = computed(() => {
+  if (!post.value || post.value.status === undefined || post.value.status === null) return ''
+  if (post.value.status === 1) return '该帖子正在审核中，仅自己可见'
+  if (post.value.status === 3) return '该帖子审核未通过，仅自己可见'
+  return ''
+})
+
+/* ============================ 基础方法 ============================ */
+
+function goBack() {
+  if (window.history.length > 1) router.back()
+  else router.replace('/')
+}
+
+function goLogin() {
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
+
+/** 需要登录的操作统一入口 */
+function requireLogin() {
+  if (userStore.isLoggedIn) return true
+  showToast('请先登录')
+  goLogin()
+  return false
+}
+
+function goAuthor() {
+  if (!post.value) return
+  router.push(`/user/${post.value.authorId}`)
+}
+
+/* ============================ 帖子加载 ============================ */
+
+async function loadPost() {
+  if (!postId.value) return
+  loading.value = true
+  error.value = false
+  avatarBroken.value = false
+  try {
+    const data = await postApi.getPost(postId.value)
+    post.value = data || null
+    if (!post.value) {
+      error.value = true
+    } else {
+      loadAuthor()
+      loadComments(true)
+    }
+  } catch (e) {
+    error.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 作者详情用于展示关注状态，失败时静默降级 */
+async function loadAuthor() {
+  if (!post.value || post.value.isMine) return
+  try {
+    author.value = await userApi.getUser(post.value.authorId)
+  } catch (e) {
+    author.value = null
+  }
+}
+
+/* ============================ 点赞 / 收藏 / 关注 ============================ */
+
+async function toggleLike() {
+  if (!requireLogin() || !post.value || likeLoading.value) return
+  likeLoading.value = true
+  const wasLiked = Boolean(post.value.liked)
+  try {
+    const data = wasLiked
+      ? await interactionApi.unlikePost(post.value.id)
+      : await interactionApi.likePost(post.value.id)
+    post.value.liked = data && data.liked !== undefined ? Boolean(data.liked) : !wasLiked
+    if (data && data.likeCount !== undefined) {
+      post.value.likeCount = Number(data.likeCount) || 0
+    } else {
+      post.value.likeCount = Math.max(0, (Number(post.value.likeCount) || 0) + (wasLiked ? -1 : 1))
+    }
+  } catch (e) {
+    // 错误已由拦截器提示
+  } finally {
+    likeLoading.value = false
+  }
+}
+
+async function toggleCollect() {
+  if (!requireLogin() || !post.value || collectLoading.value) return
+  collectLoading.value = true
+  const wasCollected = Boolean(post.value.collected)
+  try {
+    const data = wasCollected
+      ? await interactionApi.uncollectPost(post.value.id)
+      : await interactionApi.collectPost(post.value.id)
+    post.value.collected =
+      data && data.collected !== undefined ? Boolean(data.collected) : !wasCollected
+    if (data && data.collectCount !== undefined) {
+      post.value.collectCount = Number(data.collectCount) || 0
+    }
+    showToast(wasCollected ? '已取消收藏' : '收藏成功')
+  } catch (e) {
+    // 错误已由拦截器提示
+  } finally {
+    collectLoading.value = false
+  }
+}
+
+async function toggleFollow() {
+  if (!requireLogin() || !post.value || post.value.isMine || followLoading.value) return
+  followLoading.value = true
+  try {
+    const wasFollowing = isFollowing.value
+    const data = wasFollowing
+      ? await userApi.unfollow(post.value.authorId)
+      : await userApi.follow(post.value.authorId)
+
+    if (author.value) {
+      author.value.followedByMe =
+        data && data.followed !== undefined ? Boolean(data.followed) : !wasFollowing
+      if (data && data.followerCount !== undefined) {
+        author.value.followerCount = Number(data.followerCount) || 0
+      }
+    } else {
+      // 作者详情没加载成功时，补一个最小对象用于展示状态
+      author.value = {
+        id: post.value.authorId,
+        nickname: post.value.authorNickname,
+        avatarUrl: post.value.authorAvatar,
+        followedByMe: data && data.followed !== undefined ? Boolean(data.followed) : !wasFollowing,
+        followerCount: data ? Number(data.followerCount) || 0 : 0
+      }
+    }
+    showToast(isFollowing.value ? '关注成功' : '已取消关注')
+  } catch (e) {
+    // 错误已由拦截器提示
+  } finally {
+    followLoading.value = false
+  }
+}
+
+/* ============================ 举报 ============================ */
+
+function openReport() {
+  if (!post.value) return
+  if (!requireLogin()) return
+  showReportSheet.value = true
+}
+
+async function onReportSelect(action) {
+  showReportSheet.value = false
+  if (!action || !post.value) return
+  try {
+    await reportApi.create({
+      bizType: 'post',
+      bizId: post.value.id,
+      reasonType: action.value,
+      reason: action.name
+    })
+    showToast('举报已提交，感谢你的反馈')
+  } catch (e) {
+    // 错误已由拦截器提示
+  }
+}
+
+/* ============================ 删除帖子 ============================ */
+
+async function deletePost() {
+  if (!post.value) return
+  try {
+    await showConfirmDialog({
+      title: '删除帖子',
+      message: '删除后无法恢复，确定要删除吗？',
+      confirmButtonText: '删除',
+      confirmButtonColor: '#ee0a24'
+    })
+  } catch (e) {
+    return
+  }
+
+  try {
+    await postApi.remove(post.value.id)
+    showToast('帖子已删除')
+    router.replace('/')
+  } catch (e) {
+    // 错误已由拦截器提示
+  }
+}
+
+/* ============================ 评论加载 ============================ */
+
+async function loadComments(reset = false) {
+  if (!post.value || commentFetching) return
+  commentFetching = true
+  commentError.value = false
+
+  if (reset) {
+    comments.value = []
+    commentCursor.value = ''
+    commentHasMore.value = false
+  }
+
+  const firstPage = comments.value.length === 0
+  if (firstPage) commentInitialLoading.value = true
+
+  try {
+    const data = await commentApi.getComments(post.value.id, {
+      cursor: reset ? '' : commentCursor.value,
+      size: 20
+    })
+    const items = data && Array.isArray(data.items) ? data.items : []
+    comments.value = reset || firstPage ? items : comments.value.concat(items)
+    commentCursor.value = (data && data.nextCursor) || ''
+    commentHasMore.value = Boolean(data && data.hasMore) && Boolean(commentCursor.value)
+  } catch (e) {
+    commentError.value = true
+  } finally {
+    commentFetching = false
+    commentInitialLoading.value = false
+    commentLoading.value = false
+  }
+}
+
+function loadMoreComments() {
+  if (commentLoading.value) return
+  commentLoading.value = true
+  loadComments(false)
+}
+
+function retryComments() {
+  loadComments(true)
+}
+
+/** 获取某条顶级评论的楼中楼状态（没有时返回不可变空对象） */
+function getReplyState(rootId) {
+  return repliesMap[rootId] || EMPTY_REPLY_STATE
+}
+
+function ensureReplyState(rootId) {
+  if (!repliesMap[rootId]) {
+    repliesMap[rootId] = {
+      items: [],
+      expanded: false,
+      loading: false,
+      hasMore: false,
+      nextCursor: ''
+    }
+  }
+  return repliesMap[rootId]
+}
+
+/** 展开楼中楼 */
+async function expandReplies(rootComment) {
+  if (!rootComment || rootComment.deleted) return
+  const state = ensureReplyState(rootComment.id)
+  if (state.loading || state.expanded) return
+  state.loading = true
+  try {
+    const data = await commentApi.getReplies(rootComment.id, { size: 20 })
+    const items = data && Array.isArray(data.items) ? data.items : []
+    state.items = items
+    state.nextCursor = (data && data.nextCursor) || ''
+    state.hasMore = Boolean(data && data.hasMore) && Boolean(state.nextCursor)
+    state.expanded = true
+  } catch (e) {
+    // 错误已由拦截器提示，保持未展开状态方便重试
+  } finally {
+    state.loading = false
+  }
+}
+
+/** 楼中楼加载更多 */
+async function loadMoreReplies(rootComment) {
+  if (!rootComment) return
+  const state = ensureReplyState(rootComment.id)
+  if (state.loading || !state.hasMore) return
+  state.loading = true
+  try {
+    const data = await commentApi.getReplies(rootComment.id, {
+      cursor: state.nextCursor,
+      size: 20
+    })
+    const items = data && Array.isArray(data.items) ? data.items : []
+    state.items = state.items.concat(items)
+    state.nextCursor = (data && data.nextCursor) || ''
+    state.hasMore = Boolean(data && data.hasMore) && Boolean(state.nextCursor)
+  } catch (e) {
+    // 错误已由拦截器提示
+  } finally {
+    state.loading = false
+  }
+}
+
+/* ============================ 评论交互 ============================ */
+
+function startReply(comment) {
+  if (!comment || comment.deleted) return
+  if (!requireLogin()) return
+  // 顶级评论的 rootId 可能是 null / 0，此时以自身 id 作为楼层根
+  const rawRootId = comment.rootId
+  const rootId =
+    rawRootId === null || rawRootId === undefined || rawRootId === 0 || rawRootId === '0'
+      ? comment.id
+      : rawRootId
+  replyTarget.value = {
+    rootId,
+    parentId: comment.id,
+    replyToUserId: comment.authorId,
+    nickname: comment.authorNickname
+  }
+}
+
+function cancelReply() {
+  replyTarget.value = null
+}
+
+function scrollToComments() {
+  const el = document.querySelector('.comment-section')
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
+
+async function sendComment() {
+  if (!requireLogin() || !post.value) return
+  const content = commentText.value.trim()
+  if (!content) {
+    showToast('请输入评论内容')
+    return
+  }
+  if (sendingComment.value) return
+  sendingComment.value = true
+
+  try {
+    const payload = { content }
+    const target = replyTarget.value
+    if (target) {
+      payload.rootId = target.rootId
+      payload.parentId = target.parentId
+      payload.replyToUserId = target.replyToUserId
+    }
+
+    const data = await commentApi.create(post.value.id, payload)
+
+    if (data) {
+      if (target) {
+        const state = ensureReplyState(target.rootId)
+        state.items = state.items.concat(data)
+        state.expanded = true
+        state.hasMore = false
+        const rootComment = comments.value.find(
+          (item) => String(item.id) === String(target.rootId)
+        )
+        if (rootComment) {
+          rootComment.replyCount = (Number(rootComment.replyCount) || 0) + 1
+        }
+      } else {
+        comments.value.unshift(data)
+      }
+      post.value.commentCount = (Number(post.value.commentCount) || 0) + 1
+    }
+
+    commentText.value = ''
+    replyTarget.value = null
+    showToast('评论成功')
+  } catch (e) {
+    // 错误已由拦截器提示
+  } finally {
+    sendingComment.value = false
+  }
+}
+
+async function toggleCommentLike(comment) {
+  if (!comment || comment.deleted) return
+  if (!requireLogin()) return
+  if (commentLikePending.has(comment.id)) return
+  commentLikePending.add(comment.id)
+
+  const wasLiked = Boolean(comment.liked)
+  try {
+    const data = wasLiked
+      ? await interactionApi.unlikeComment(comment.id)
+      : await interactionApi.likeComment(comment.id)
+    comment.liked = data && data.liked !== undefined ? Boolean(data.liked) : !wasLiked
+    if (data && data.likeCount !== undefined) {
+      comment.likeCount = Number(data.likeCount) || 0
+    } else {
+      comment.likeCount = Math.max(0, (Number(comment.likeCount) || 0) + (wasLiked ? -1 : 1))
+    }
+  } catch (e) {
+    // 错误已由拦截器提示
+  } finally {
+    commentLikePending.delete(comment.id)
+  }
+}
+
+async function deleteComment(comment) {
+  if (!comment) return
+  try {
+    await showConfirmDialog({
+      title: '删除评论',
+      message: '确定删除这条评论吗？',
+      confirmButtonText: '删除',
+      confirmButtonColor: '#ee0a24'
+    })
+  } catch (e) {
+    return
+  }
+
+  try {
+    await commentApi.remove(comment.id)
+    comment.deleted = true
+    comment.content = ''
+    if (post.value) {
+      post.value.commentCount = Math.max(0, (Number(post.value.commentCount) || 0) - 1)
+    }
+    showToast('评论已删除')
+  } catch (e) {
+    // 错误已由拦截器提示
+  }
+}
+
+/* ============================ 图片预览 ============================ */
+
+function previewImage(index) {
+  if (!imageList.value.length) return
+  showImagePreview({
+    images: imageList.value,
+    startPosition: index
+  })
+}
+
+// 路由参数变化（极少见）时重新加载
+watch(postId, (val) => {
+  if (!val) return
+  resetPage()
+  loadPost()
+})
+
+function resetPage() {
+  post.value = null
+  author.value = null
+  error.value = false
+  comments.value = []
+  commentCursor.value = ''
+  commentHasMore.value = false
+  commentError.value = false
+  commentText.value = ''
+  replyTarget.value = null
+  Object.keys(repliesMap).forEach((key) => {
+    delete repliesMap[key]
+  })
+}
+
+onMounted(loadPost)
+</script>
+
+<style scoped>
+.post-detail-page {
+  min-height: 100vh;
+  padding-bottom: 92px;
+}
+
+.page-loading {
+  padding: 80px 0;
+  text-align: center;
+}
+
+.nav-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #646566;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.nav-action--danger {
+  color: #ee0a24;
+}
+
+/* ============================ 正文 ============================ */
+
+.post-article {
+  padding: 16px 14px 14px;
+  background: #fff;
+}
+
+.post-title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.45;
+  font-weight: 700;
+  color: #323233;
+  word-break: break-word;
+}
+
+.post-author {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.post-author__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.post-author__avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+
+.post-author__info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.post-author__name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #646566;
+  max-width: 160px;
+}
+
+.post-author__time {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #969799;
+}
+
+.post-status-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7e8;
+  color: #ed6a0c;
+  font-size: 12px;
+}
+
+.post-status-tip.is-3 {
+  background: #ffecec;
+  color: #ee0a24;
+}
+
+.post-content {
+  margin-top: 14px;
+}
+
+.post-images {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+
+/* 只有一张图时给一个更舒服的展示尺寸 */
+.post-images.is-single {
+  grid-template-columns: minmax(0, 240px);
+}
+
+.post-images.is-single .post-image-item {
+  aspect-ratio: 4 / 3;
+}
+
+.post-image-item {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #f2f3f5;
+  cursor: pointer;
+}
+
+.image-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 12px;
+  color: #c8c9cc;
+}
+
+.post-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  font-size: 12px;
+  color: #c8c9cc;
+}
+
+/* ============================ 操作栏 ============================ */
+
+.post-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  margin-top: 10px;
+  padding: 10px 0;
+  background: #fff;
+}
+
+.post-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 18px;
+  border: 0;
+  background: transparent;
+  color: #646566;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.post-action:active {
+  opacity: 0.6;
+}
+
+.post-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.post-action.is-active {
+  color: #ee0a24;
+}
+
+.post-action.is-collected {
+  color: #ff976a;
+}
+
+/* ============================ 评论区 ============================ */
+
+.comment-section {
+  margin-top: 10px;
+  padding: 14px;
+  background: #fff;
+  scroll-margin-top: 56px;
+}
+
+.comment-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.comment-section__head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #323233;
+}
+
+.comment-section__head span {
+  font-size: 12px;
+}
+
+.comment-more {
+  padding: 14px 0 4px;
+  text-align: center;
+}
+
+.comment-end {
+  padding: 16px 0 4px;
+  text-align: center;
+  font-size: 12px;
+  color: #c8c9cc;
+}
+
+/* ============================ 底部输入栏 ============================ */
+
+.comment-bar {
+  padding: 8px 12px;
+}
+
+.comment-bar__reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #f2f3f5;
+  font-size: 12px;
+  color: #646566;
+}
+
+.comment-bar__reply span {
+  flex: 1;
+  min-width: 0;
+}
+
+.comment-bar__cancel {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #969799;
+  cursor: pointer;
+}
+
+.comment-bar__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.comment-bar__field {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: #f2f3f5;
+}
+
+.comment-bar__field :deep(.van-field__control) {
+  max-height: 88px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.comment-bar__login {
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid #ebedf0;
+  border-radius: 18px;
+  background: #f7f8fa;
+  color: #969799;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+</style>

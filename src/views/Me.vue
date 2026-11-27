@@ -1,0 +1,564 @@
+<template>
+  <div class="me-page">
+    <header class="me-header">
+      <div>
+        <h1>我的</h1>
+        <p class="me-header__sub">管理资料与内容</p>
+      </div>
+      <button v-if="isAdmin" type="button" class="me-admin-entry" @click="goAdmin">
+        <van-icon name="manager-o" />
+        <span>审核后台</span>
+      </button>
+    </header>
+
+    <!-- 资料卡 -->
+    <section class="me-profile">
+      <div class="me-profile__main">
+        <span class="avatar-box me-avatar">
+          <span>{{ firstChar(displayUser.nickname || displayUser.username) }}</span>
+          <img
+            v-if="displayUser.avatarUrl && !avatarBroken"
+            :src="displayUser.avatarUrl"
+            alt=""
+            @error="avatarBroken = true"
+          />
+        </span>
+        <div class="me-profile__info">
+          <h2 class="ellipsis">{{ displayUser.nickname || displayUser.username || '未登录' }}</h2>
+          <p class="me-username">@{{ displayUser.username || 'unknown' }}</p>
+          <p class="me-bio ellipsis-2">{{ displayUser.bio || '还没有填写个人简介' }}</p>
+        </div>
+        <van-button size="small" round plain type="primary" @click="openEdit">编辑</van-button>
+      </div>
+
+      <div class="me-stats">
+        <div class="me-stat">
+          <strong>{{ formatCount(displayUser.postCount) }}</strong>
+          <span>帖子</span>
+        </div>
+        <div class="me-stat">
+          <strong>{{ formatCount(displayUser.followingCount) }}</strong>
+          <span>关注</span>
+        </div>
+        <div class="me-stat">
+          <strong>{{ formatCount(displayUser.followerCount) }}</strong>
+          <span>粉丝</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 内容 Tab -->
+    <van-tabs v-model:active="activeTab" class="me-tabs" @change="onTabChange">
+      <van-tab title="我的帖子" />
+      <van-tab title="赞过" />
+      <van-tab title="收藏" />
+    </van-tabs>
+
+    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+      <div class="me-list">
+        <EmptyState
+          v-if="error && !posts.length"
+          error
+          description="内容加载失败"
+          @retry="retry"
+        />
+        <EmptyState
+          v-else-if="showEmpty"
+          :loading="initialLoading"
+          :description="emptyText"
+        />
+        <template v-else>
+          <van-list
+            ref="listRef"
+            v-model:loading="loading"
+            :finished="finished"
+            :finished-text="posts.length ? '没有更多了' : ''"
+            :immediate-check="false"
+            @load="onLoad"
+          >
+            <div class="post-list">
+              <PostCard v-for="item in posts" :key="item.id" :post="item" />
+            </div>
+          </van-list>
+
+          <div v-if="error && posts.length" class="list-error">
+            <span>加载失败</span>
+            <van-button
+              class="list-error__btn"
+              size="mini"
+              plain
+              type="primary"
+              round
+              @click="retry"
+            >
+              重试
+            </van-button>
+          </div>
+        </template>
+
+        <!-- 账号操作 -->
+        <van-cell-group inset class="me-menu">
+          <van-cell
+            v-if="isAdmin"
+            title="审核后台"
+            icon="manager-o"
+            is-link
+            @click="goAdmin"
+          />
+          <van-cell title="退出登录" icon="setting-o" @click="confirmLogout" />
+        </van-cell-group>
+      </div>
+    </van-pull-refresh>
+
+    <!-- 编辑资料弹层 -->
+    <van-popup v-model:show="showEdit" position="bottom" round>
+      <div class="edit-panel">
+        <h3 class="edit-panel__title">编辑资料</h3>
+        <van-cell-group inset>
+          <van-field
+            v-model="editForm.nickname"
+            label="昵称"
+            placeholder="请输入昵称"
+            maxlength="20"
+            show-word-limit
+          />
+          <van-field
+            v-model="editForm.avatarUrl"
+            label="头像"
+            placeholder="头像图片链接（选填）"
+          />
+          <van-field
+            v-model="editForm.bio"
+            label="简介"
+            type="textarea"
+            rows="3"
+            autosize
+            maxlength="100"
+            show-word-limit
+            placeholder="介绍一下自己吧"
+          />
+        </van-cell-group>
+        <div class="edit-panel__actions">
+          <van-button block round type="primary" :loading="saving" @click="saveProfile">
+            保存
+          </van-button>
+        </div>
+      </div>
+    </van-popup>
+  </div>
+</template>
+
+<script setup>
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { showConfirmDialog, showToast } from 'vant'
+import { adminApi, authApi, userApi, PAGE_SIZE } from '@/api'
+import { useUserStore } from '@/stores/user'
+import { firstChar, formatCount } from '@/utils/format'
+import PostCard from '@/components/PostCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+
+const router = useRouter()
+const userStore = useUserStore()
+
+/** 完整资料，初始用登录时缓存的用户信息兜底 */
+const profile = ref(userStore.user ? { ...userStore.user } : null)
+const avatarBroken = ref(false)
+const saving = ref(false)
+const showEdit = ref(false)
+
+const isAdmin = ref(localStorage.getItem('heimu_is_admin') === '1')
+let adminProbed = localStorage.getItem('heimu_is_admin') !== null
+
+const activeTab = ref(0)
+
+const posts = ref([])
+const loading = ref(false)
+const finished = ref(false)
+const refreshing = ref(false)
+const initialLoading = ref(false)
+const error = ref(false)
+const nextCursor = ref('')
+const listRef = ref(null)
+
+/** 请求序号：切换 Tab / 下拉刷新时丢弃过期响应 */
+let fetchSeq = 0
+
+const editForm = reactive({
+  nickname: '',
+  avatarUrl: '',
+  bio: ''
+})
+
+const displayUser = computed(() => profile.value || userStore.user || {})
+
+const emptyText = computed(() => {
+  if (activeTab.value === 1) return '你还没有赞过帖子'
+  if (activeTab.value === 2) return '你还没有收藏帖子'
+  return '你还没有发布过帖子'
+})
+
+const showEmpty = computed(
+  () => !initialLoading.value && !error.value && posts.value.length === 0 && finished.value
+)
+
+/* ============================ 资料 ============================ */
+
+async function loadProfile() {
+  const id = userStore.userId
+  if (id === null || id === undefined) return
+  try {
+    const data = await userApi.getUser(id)
+    if (data) {
+      profile.value = data
+      // 同步到本地缓存，刷新后昵称头像不闪变
+      userStore.setUser({ ...(userStore.user || {}), ...data })
+    }
+  } catch (e) {
+    // 资料加载失败时继续用缓存展示
+  }
+}
+
+function openEdit() {
+  editForm.nickname = displayUser.value.nickname || ''
+  editForm.avatarUrl = displayUser.value.avatarUrl || ''
+  editForm.bio = displayUser.value.bio || ''
+  showEdit.value = true
+}
+
+async function saveProfile() {
+  if (saving.value) return
+  const nickname = editForm.nickname.trim()
+  if (!nickname) {
+    showToast('昵称不能为空')
+    return
+  }
+  saving.value = true
+  try {
+    const payload = {
+      nickname,
+      avatarUrl: editForm.avatarUrl.trim(),
+      bio: editForm.bio.trim()
+    }
+    const data = await userApi.updateMe(payload)
+    if (data) {
+      profile.value = data
+      userStore.setUser({ ...(userStore.user || {}), ...data })
+    } else {
+      profile.value = { ...displayUser.value, ...payload }
+      userStore.setUser({ ...(userStore.user || {}), ...payload })
+    }
+    avatarBroken.value = false
+    showEdit.value = false
+    showToast('资料已更新')
+  } catch (e) {
+    // 错误已由拦截器提示
+  } finally {
+    saving.value = false
+  }
+}
+
+/* ============================ 管理员探测 ============================ */
+
+/**
+ * 后端用户对象没有 isAdmin 字段，这里对审核接口做一次静默探测：
+ * 成功则视为管理员，403 则不是。结果缓存在 localStorage。
+ */
+async function probeAdmin() {
+  if (adminProbed || !userStore.isLoggedIn) return
+  adminProbed = true
+  try {
+    await adminApi.getAudits({ status: 2, size: 1 }, { silent: true })
+    isAdmin.value = true
+    localStorage.setItem('heimu_is_admin', '1')
+  } catch (e) {
+    isAdmin.value = false
+    localStorage.setItem('heimu_is_admin', '0')
+  }
+}
+
+/* ============================ 列表 ============================ */
+
+function getFetcher() {
+  if (activeTab.value === 1) {
+    return (params) => userApi.getMyLikes(params)
+  }
+  if (activeTab.value === 2) {
+    return (params) => userApi.getMyCollections(params)
+  }
+  return (params) => userApi.getUserPosts(userStore.userId, params)
+}
+
+async function fetchList(reset = false) {
+  if (activeTab.value === 0 && userStore.userId === null) {
+    error.value = true
+    finished.value = true
+    loading.value = false
+    initialLoading.value = false
+    refreshing.value = false
+    return
+  }
+
+  // 记录发起请求时的 tab，响应回来时如果 tab 已切换则丢弃
+  const tab = activeTab.value
+  const seq = ++fetchSeq
+  error.value = false
+  const firstPage = posts.value.length === 0
+  if (firstPage) initialLoading.value = true
+
+  try {
+    const fetcher = getFetcher()
+    const data = await fetcher({
+      cursor: reset ? '' : nextCursor.value,
+      size: PAGE_SIZE
+    })
+    if (seq !== fetchSeq || tab !== activeTab.value) return
+    const items = data && Array.isArray(data.items) ? data.items : []
+    posts.value = reset || firstPage ? items : posts.value.concat(items)
+    nextCursor.value = (data && data.nextCursor) || ''
+    finished.value = !(data && data.hasMore) || !nextCursor.value
+  } catch (e) {
+    if (seq !== fetchSeq || tab !== activeTab.value) return
+    error.value = true
+    finished.value = true
+  } finally {
+    if (seq === fetchSeq) {
+      loading.value = false
+      initialLoading.value = false
+      refreshing.value = false
+    }
+  }
+}
+
+async function onLoad() {
+  if (finished.value) {
+    loading.value = false
+    return
+  }
+  if (loading.value) return
+  loading.value = true
+  await fetchList(false)
+}
+
+async function onRefresh() {
+  refreshing.value = true
+  posts.value = []
+  nextCursor.value = ''
+  finished.value = false
+  error.value = false
+  initialLoading.value = true
+  await fetchList(true)
+  await nextTick()
+  listRef.value?.check?.()
+}
+
+function retry() {
+  posts.value = []
+  nextCursor.value = ''
+  finished.value = false
+  error.value = false
+  loading.value = true
+  fetchList(true)
+}
+
+function onTabChange() {
+  posts.value = []
+  nextCursor.value = ''
+  finished.value = false
+  error.value = false
+  initialLoading.value = true
+  loading.value = true
+  fetchList(true)
+}
+
+/* ============================ 导航 / 退出 ============================ */
+
+function goAdmin() {
+  router.push('/admin')
+}
+
+async function confirmLogout() {
+  try {
+    await showConfirmDialog({
+      title: '退出登录',
+      message: '确定要退出当前账号吗？',
+      confirmButtonText: '退出'
+    })
+  } catch (e) {
+    return
+  }
+
+  try {
+    await authApi.logout()
+  } catch (e) {
+    // 即使服务端退出失败，本地也要清理登录态
+  }
+  userStore.logout()
+  showToast('已退出登录')
+  router.replace('/login')
+}
+
+onMounted(() => {
+  if (!userStore.isLoggedIn) return
+  loadProfile()
+  fetchList(true)
+  probeAdmin()
+})
+</script>
+
+<style scoped>
+.me-page {
+  min-height: 100vh;
+  padding-bottom: 20px;
+}
+
+.me-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 16px 14px;
+  background: #fff;
+}
+
+.me-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #323233;
+}
+
+.me-header__sub {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: #969799;
+}
+
+.me-admin-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 1px solid #ebedf0;
+  border-radius: 999px;
+  background: #f7f8fa;
+  color: #646566;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.me-profile {
+  padding: 0 16px 16px;
+  background: #fff;
+}
+
+.me-profile__main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.me-avatar {
+  width: 60px;
+  height: 60px;
+  font-size: 22px;
+  flex: none;
+}
+
+.me-profile__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.me-profile__info h2 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #323233;
+}
+
+.me-username {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #969799;
+}
+
+.me-bio {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #646566;
+  word-break: break-word;
+}
+
+.me-stats {
+  display: flex;
+  align-items: center;
+  margin-top: 14px;
+  padding: 12px 0;
+  border-radius: 10px;
+  background: #f7f8fa;
+}
+
+.me-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.me-stat + .me-stat {
+  border-left: 1px solid #ebedf0;
+}
+
+.me-stat strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: #323233;
+}
+
+.me-stat span {
+  font-size: 11px;
+  color: #969799;
+}
+
+.me-tabs {
+  background: #fff;
+}
+
+.me-list {
+  min-height: 320px;
+  padding: 10px 12px;
+}
+
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.me-menu {
+  margin-top: 20px !important;
+}
+
+.edit-panel {
+  padding: 18px 0 24px;
+}
+
+.edit-panel__title {
+  margin: 0 0 14px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: #323233;
+}
+
+.edit-panel__actions {
+  padding: 20px 16px 0;
+}
+
+:deep(.van-cell-group--inset) {
+  margin: 0 12px;
+}
+</style>

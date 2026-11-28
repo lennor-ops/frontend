@@ -46,6 +46,24 @@ export const useUserStore = defineStore('user', {
   },
 
   actions: {
+    setTokens(payload) {
+      const { accessToken, refreshToken } = payload || {}
+
+      this.accessToken = accessToken || ''
+      this.refreshToken = refreshToken || ''
+
+      if (this.accessToken) {
+        localStorage.setItem(TOKEN_KEY, this.accessToken)
+      } else {
+        localStorage.removeItem(TOKEN_KEY)
+      }
+
+      if (this.refreshToken) {
+        localStorage.setItem(REFRESH_TOKEN_KEY, this.refreshToken)
+      } else {
+        localStorage.removeItem(REFRESH_TOKEN_KEY)
+      }
+    },
     /**
      * 登录成功后写入令牌与用户信息
      * @param {{accessToken: string, refreshToken: string, user: object}} payload

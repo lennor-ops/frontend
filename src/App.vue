@@ -131,7 +131,15 @@ body {
   margin: 0 auto;
   background: var(--heimu-bg);
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.06);
-  overflow-x: hidden;
+  /* 这里不能用 overflow-x: hidden。
+     按 CSS 规范：当一个轴为 visible、另一个为 hidden/scroll/auto 时，
+     visible 会被计算成 auto —— 于是 overflow-y 变成 auto，
+     van-list 的 useScrollParent 会把 .app-shell 当成滚动容器。
+     但 .app-shell 高度由内容撑开（min-height: 100vh）、永远不产生真实滚动，
+     导致 check 里 placeholder.bottom - scroller.bottom 恒为 0，
+     每次都被判定成"触底" -> onLoad 被无限调用。
+     clip 只裁剪横向溢出，不会影响 overflow-y 的计算。 */
+  overflow-x: clip;
 }
 
 .app-content {

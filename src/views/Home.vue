@@ -220,19 +220,36 @@ async function fetchList(reset = false) {
   }
 }
 
-/** van-list 触底加载 */
+let loadingMore = false
+
+/**
+ * van-list 触底加载。
+ *
+ * 不能用 loading.value 判断"是否正在加载"：
+ * van-list 在 emit('load') 之前就已经把 loading 设成 true 了
+ * （源码顺序：loading.value = true -> emit('update:loading') -> emit('load')），
+ * 所以 if (loading.value) return 永远成立，第二页永远加载不出来。
+ * 必须用独立标志位做并发锁。
+ */
 async function onLoad() {
+  // console.log('onLoad', { posts: posts.value.length, finished: finished.value, loadingMore })
   if (finished.value) {
     loading.value = false
     return
   }
-  if (loading.value) return
-  loading.value = true
-  await fetchList(false)
+  if (loadingMore) return
+  loadingMore = true
+  try {
+    await fetchList(false)
+  } finally {
+    loadingMore = false
+  }
 }
 
 /** 下拉刷新：重置全部状态后重新拉第一页 */
 async function onRefresh() {
+  // 列表清空期间也要标记加载中，否则空列表会被 van-list 判定成"触底"
+  loading.value = true
   refreshing.value = true
   loadError.value = false
   finished.value = false
@@ -264,9 +281,14 @@ function goMe() {
   router.push('/me')
 }
 
-onMounted(() => {
+onMounted(async () => {
+  // 首屏加载期间必须标记 loading：否则此时列表是空的，
+  // van-list 任何一次 check 都会判定"触底"，从而误触发 onLoad
   loading.value = true
-  fetchList(true)
+  await fetchList(true)
+  await nextTick()
+  // 交给 van-list 判断：内容不够一屏它会自己再要一页
+  listRef.value?.check?.()
 })
 </script>
 

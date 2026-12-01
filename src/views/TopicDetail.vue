@@ -187,17 +187,34 @@ function resetList() {
   fetchPage(true)
 }
 
+let loadingMore = false
+
+/**
+ * van-list 触底加载。
+ *
+ * 不能用 loading.value 判断"是否正在加载"：
+ * van-list 在 emit('load') 之前就已经把 loading 设成 true 了
+ * （源码顺序：loading.value = true -> emit('update:loading') -> emit('load')），
+ * 所以 if (loading.value) return 永远成立，第二页永远加载不出来。
+ * 必须用独立标志位做并发锁。
+ */
 async function onLoad() {
   if (finished.value) {
     loading.value = false
     return
   }
-  if (loading.value) return
-  loading.value = true
-  await fetchPage(false)
+  if (loadingMore) return
+  loadingMore = true
+  try {
+    await fetchPage(false)
+  } finally {
+    loadingMore = false
+  }
 }
 
 async function onRefresh() {
+  // 列表清空期间也要标记加载中，否则空列表会被 van-list 判定成"触底"
+  loading.value = true
   refreshing.value = true
   posts.value = []
   nextCursor.value = ''

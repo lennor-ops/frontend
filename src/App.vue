@@ -46,7 +46,9 @@ async function refreshUnread() {
   }
   const seq = ++unreadSeq
   try {
-    const data = await notificationApi.getUnreadCount()
+    // allowGuest:true —— 红点属于辅助信息，取不到时只清登录态，不把正在浏览的人踢到登录页
+    // silent:true     —— 失败也不弹 toast，避免打断阅读
+    const data = await notificationApi.getUnreadCount({ silent: true })
     if (seq !== unreadSeq) return
     unreadCount.value = Number(data && data.count) || 0
   } catch (e) {
@@ -80,7 +82,9 @@ watch(
 
 onMounted(() => {
   window.addEventListener('heimu:unread-refresh', handleUnreadRefresh)
-  refreshUnread()
+  // 只在有 TabBar 的页面拉红点。
+  // 详情页/登录页等没有 TabBar，没必要为了一个看不见的角标多打一个请求。
+  if (showTabbar.value) refreshUnread()
 })
 
 onUnmounted(() => {

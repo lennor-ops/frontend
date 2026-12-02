@@ -201,9 +201,12 @@ export const notificationApi = {
   getList(params = {}) {
     return request.get('/notifications', { params: pageParams(params) })
   },
-  /** 未读数量 */
-  getUnreadCount() {
-    return request.get('/notifications/unread-count')
+  /**
+   * 未读数量
+   * @param {object} options axios 配置，如 { allowGuest: true, silent: true }
+   */
+  getUnreadCount(options = {}) {
+    return request.get('/notifications/unread-count', options)
   },
   /** 把 id <= upToId 的通知标记为已读 */
   markRead(upToId) {

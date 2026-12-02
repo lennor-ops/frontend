@@ -109,7 +109,7 @@ async function redirectToLogin() {
  *
  * logoutPromise 保证并发请求只执行一次退出流程。
  */
-async function expireSession(message, silent = false) {
+async function expireSession(message, silent = false, { redirect = true } = {}) {
   if (!logoutPromise) {
     logoutPromise = (async () => {
       clearStoredAuth()
@@ -119,13 +119,69 @@ async function expireSession(message, silent = false) {
         showToast(message || '登录已过期，请重新登录')
       }
 
-      await redirectToLogin()
+      /**
+       * redirect 由调用方传入（shouldRedirectToLogin 计算）：
+       * - 浏览类 GET（feed / 帖子详情 / 评论列表）→ 只清登录态，留在当前页
+       * - 写操作（点赞/评论/关注）→ 跳登录，因为那本来就需要登录
+       *
+       * 这是"允许游客浏览"产品的关键：用户正在看帖子，
+       * 不该因为一个后台请求刷新失败就被踢到登录页。
+       */
+      if (redirect) {
+        await redirectToLogin()
+      }
     })().finally(() => {
       logoutPromise = null
     })
   }
 
   return logoutPromise
+}
+
+
+/**
+ * 判断 Access Token 是否即将过期（或已过期）。
+ *
+ * 只解析 payload 读 exp，**不验签** —— 验签是服务端的事。
+ * 前端读它只为了决定"要不要先续期"，读错最多多刷一次。
+ *
+ * @param {string} token
+ * @param {number} skewMs 提前量（毫秒），默认提前 60 秒
+ */
+function isTokenExpiringSoon(token, skewMs = 60000) {
+  try {
+    const part = token.split('.')[1]
+    if (!part) return true
+
+    // JWT 用的是 base64url，atob 需要先换成标准 base64
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/')
+    const payload = JSON.parse(atob(base64))
+
+    if (!payload || !payload.exp) return true
+    return payload.exp * 1000 <= Date.now() + skewMs
+  } catch (e) {
+    return true
+  }
+}
+
+
+/**
+ * 失败后要不要跳登录页。
+ *
+ * 对应"access 过期 ≠ 登录态终止"这条规则：
+ * - /auth/* 的失败自己处理，不跳
+ * - 写操作（点赞/评论/关注）失败 → 跳登录，因为本来就是需要登录的动作
+ * - 浏览类 GET 失败 → 留在当前页当游客（续期已经在"前置刷新"里做过了）
+ *
+ * 为什么不给每个接口加标记：写操作和浏览请求的区分是稳定的，
+ * 按 HTTP 方法判断比逐个接口打标更不容易漏。
+ */
+function shouldRedirectToLogin(config) {
+  const url = String(config.url || '')
+  if (url.startsWith('/auth/')) return false
+
+  const method = String(config.method || 'get').toLowerCase()
+  return method === 'post' || method === 'patch' || method === 'put' || method === 'delete'
 }
 
 
@@ -189,7 +245,7 @@ async function refreshAccessToken() {
  * 自动附加 Bearer Token。
  */
 request.interceptors.request.use(
-  (config) => {
+  async (config) => {
     config.headers = config.headers || {}
 
     if (config.skipAuthRefresh) {
@@ -201,7 +257,34 @@ request.interceptors.request.use(
         delete config.headers.authorization
       }
     } else {
-      const token = getStoredToken()
+      let token = getStoredToken()
+
+      /**
+       * 【前置刷新】access 快过期时先续期，再发业务请求。
+       *
+       * 为什么必须有这一层：
+       * 把过期 token 发给公开接口（/feed、/posts/{id}）时，后端会当游客，
+       * 返回 200 + 游客内容 —— 没有 401，也就不会触发被动刷新。
+       * 用户明明登录着，却看到热门流 / 未点赞状态，而且这个错误会一直持续。
+       *
+       * 三种结果：
+       * 1. refresh 成功     → 用新 token 发请求，仍是登录态
+       * 2. refresh 返回 401 → 清本地凭证，改发"游客请求"（不带 Authorization）
+       * 3. 网络异常 / 5xx   → 保留凭证，继续用旧 token（不清登录态、不降级）
+       */
+      if (token && isTokenExpiringSoon(token)) {
+        try {
+          token = await refreshAccessToken()
+        } catch (e) {
+          if ((e.response?.status ?? e.status) === 401) {
+            // refresh 已失效：清掉本地登录信息，这次请求以游客身份发出
+            clearStoredAuth()
+            await clearPiniaAuth()
+            token = ''
+          }
+          // 其他错误（网络/500）：保留 token，继续用旧的发出去
+        }
+      }
 
       if (token) {
         config.headers.Authorization = `Bearer ${token}`
@@ -310,7 +393,8 @@ request.interceptors.response.use(
         if (config._retry) {
           await expireSession(
             serverMessage || '登录已过期，请重新登录',
-            silent
+            silent,
+            { redirect: shouldRedirectToLogin(config) }
           )
 
           return Promise.reject(error)
@@ -363,7 +447,8 @@ request.interceptors.response.use(
           if (refreshStatus === 401) {
             await expireSession(
               '登录已过期，请重新登录',
-              silent
+              silent,
+              { redirect: shouldRedirectToLogin(config) }
             )
           } else if (!silent) {
             // 网络异常、超时、服务器 500 等，不直接清理登录态

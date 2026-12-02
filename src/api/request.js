@@ -218,7 +218,7 @@ async function refreshAccessToken() {
           silent: true
         }
       )
-
+      console.log('refreshAccessToken real post')
       if (!tokens?.accessToken || !tokens?.refreshToken) {
         const err = new Error('刷新接口没有返回有效的 Token')
         err.status = 500
@@ -293,9 +293,8 @@ request.interceptors.request.use(
       /**
        * 记录本次请求实际使用的 Access Token。
        *
-       * 用来判断：
-       * 当前请求收到 401 时，是不是因为旧 Token 已经过期，
-       * 而其他请求已经刷新出了新 Token。
+       * 用来判断"迟到的 401"：如果它和当前 token 不同，
+       * 说明别的请求已经刷新过了，直接用它重试即可，不用再刷新。
        */
       config._sentAccessToken = token
     }
@@ -373,7 +372,7 @@ request.interceptors.response.use(
        * HTTP 401：登录凭证无效或过期
        */
       if (status === 401) {
-
+        console.log('401 request error', config.url)
         // 登录接口自己的 401 不应该清理已有登录态
         if (isLoginRequest) {
           const err = new Error(serverMessage || '用户名或密码错误')
@@ -424,8 +423,9 @@ request.interceptors.response.use(
          * 尝试刷新。
          */
         try {
+          console.log('refreshAccessToke start ', config.url)
           const newAccessToken = await refreshAccessToken()
-
+          console.log('refreshAccessToken end', config.urlL)
           // 使用新 Token 重试原请求
           config.headers = config.headers || {}
           config.headers.Authorization = `Bearer ${newAccessToken}`

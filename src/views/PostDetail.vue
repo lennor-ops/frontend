@@ -9,14 +9,16 @@
       @click-left="goBack"
     >
       <template #right>
-        <button
-          v-if="post && post.isMine"
-          type="button"
-          class="nav-action nav-action--danger"
-          @click="deletePost"
-        >
-          删除
-        </button>
+        <div v-if="post && post.isMine" class="nav-actions">
+          <button type="button" class="nav-action" @click="goEdit">
+            <van-icon name="edit" />
+            <span>编辑</span>
+          </button>
+          <button type="button" class="nav-action nav-action--danger" @click="deletePost">
+            <van-icon name="delete-o" />
+            <span>删除</span>
+          </button>
+        </div>
         <button
           v-else-if="post"
           type="button"
@@ -341,8 +343,11 @@ const statusTip = computed(() => {
 /* ============================ 基础方法 ============================ */
 
 function goBack() {
-  if (window.history.length > 1) router.back()
-  else router.replace('/')
+    if (window.history.state && window.history.state.back) {
+      router.back()
+    } else {
+      router.replace('/')
+    }
 }
 
 function goLogin() {
@@ -496,6 +501,12 @@ async function onReportSelect(action) {
   }
 }
 
+/** 去编辑页（入口只对作者显示，路由本身也有 requiresAuth） */
+function goEdit() {
+  if (!post.value) return
+  router.push(`/post/${post.value.id}/edit`)
+}
+
 /* ============================ 删除帖子 ============================ */
 
 async function deletePost() {
@@ -514,7 +525,14 @@ async function deletePost() {
   try {
     await postApi.remove(post.value.id)
     showToast('帖子已删除')
-    router.replace('/')
+        // 【核心修改】：判断浏览器是否有站内历史记录
+    if (window.history.state && window.history.state.back) {
+      // 如果有上一页，直接优雅地退回去（相当于点了一次返回按钮）
+      router.back()
+    } else {
+      // 如果用户是直接分享链接打开的死链，没有上一页，那就退回首页
+      router.replace('/')
+    }
   } catch (e) {
     // 错误已由拦截器提示
   }
@@ -799,17 +817,51 @@ onMounted(loadPost)
   text-align: center;
 }
 
+/**
+ * 导航栏右侧的动作按钮。
+ *
+ * 设计原则：**只有危险操作才用红色**。
+ * 编辑、举报都是常规操作，用正文色即可 —— 否则两个彩色按钮并排，
+ * 会跟标题抢注意力，也不符合"删除需要更谨慎"的视觉层级。
+ */
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  /* 抵消最后一个按钮的 padding，让文字视觉上贴住右边 */
+  margin-right: -6px;
+}
+
 .nav-action {
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  /* 36px 高 + 左右各 6px：接近移动端推荐的 44px 触控区 */
+  min-height: 36px;
+  padding: 6px;
   border: 0;
+  border-radius: 4px;
   background: transparent;
-  color: #646566;
-  font-size: 14px;
+  color: #323233;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-action :deep(.van-icon) {
+  font-size: 15px;
 }
 
 .nav-action--danger {
   color: #ee0a24;
+}
+
+/* 点击反馈用浅灰背景，比整块变透明更像"按钮" */
+.nav-action:active {
+  background: rgba(0, 0, 0, 0.05);
 }
 
 /* ============================ 正文 ============================ */

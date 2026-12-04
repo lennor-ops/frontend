@@ -1,3 +1,4 @@
+
 <template>
   <div class="me-page">
     <header class="me-header">
@@ -5,10 +6,6 @@
         <h1>我的</h1>
         <p class="me-header__sub">管理资料与内容</p>
       </div>
-      <button v-if="isAdmin" type="button" class="me-admin-entry" @click="goAdmin">
-        <van-icon name="manager-o" />
-        <span>审核后台</span>
-      </button>
     </header>
 
     <!-- 资料卡 -->
@@ -23,12 +20,20 @@
             @error="avatarBroken = true"
           />
         </span>
+
         <div class="me-profile__info">
-          <h2 class="ellipsis">{{ displayUser.nickname || displayUser.username || '未登录' }}</h2>
+          <h2 class="ellipsis">
+            {{ displayUser.nickname || displayUser.username || '未登录' }}
+          </h2>
           <p class="me-username">@{{ displayUser.username || 'unknown' }}</p>
-          <p class="me-bio ellipsis-2">{{ displayUser.bio || '还没有填写个人简介' }}</p>
+          <p class="me-bio ellipsis-2">
+            {{ displayUser.bio || '还没有填写个人简介' }}
+          </p>
         </div>
-        <van-button size="small" round plain type="primary" @click="openEdit">编辑</van-button>
+
+        <van-button size="small" round plain type="primary" @click="openEdit">
+          编辑
+        </van-button>
       </div>
 
       <div class="me-stats">
@@ -47,8 +52,28 @@
       </div>
     </section>
 
+    <!-- 账号操作：放在内容 Tab 上方 -->
+    <van-cell-group inset class="me-menu">
+      <van-cell
+        v-if="isAdmin"
+        title="审核后台"
+        icon="manager-o"
+        is-link
+        @click="goAdmin"
+      />
+      <van-cell
+        title="退出登录"
+        icon="setting-o"
+        @click="confirmLogout"
+      />
+    </van-cell-group>
+
     <!-- 内容 Tab -->
-    <van-tabs v-model:active="activeTab" class="me-tabs" @change="onTabChange">
+    <van-tabs
+      v-model:active="activeTab"
+      class="me-tabs"
+      @change="onTabChange"
+    >
       <van-tab title="我的帖子" />
       <van-tab title="赞过" />
       <van-tab title="收藏" />
@@ -62,11 +87,13 @@
           description="内容加载失败"
           @retry="retry"
         />
+
         <EmptyState
           v-else-if="showEmpty"
           :loading="initialLoading"
           :description="emptyText"
         />
+
         <template v-else>
           <van-list
             ref="listRef"
@@ -77,7 +104,11 @@
             @load="onLoad"
           >
             <div class="post-list">
-              <PostCard v-for="item in posts" :key="item.id" :post="item" />
+              <PostCard
+                v-for="item in posts"
+                :key="item.id"
+                :post="item"
+              />
             </div>
           </van-list>
 
@@ -95,18 +126,6 @@
             </van-button>
           </div>
         </template>
-
-        <!-- 账号操作 -->
-        <van-cell-group inset class="me-menu">
-          <van-cell
-            v-if="isAdmin"
-            title="审核后台"
-            icon="manager-o"
-            is-link
-            @click="goAdmin"
-          />
-          <van-cell title="退出登录" icon="setting-o" @click="confirmLogout" />
-        </van-cell-group>
       </div>
     </van-pull-refresh>
 
@@ -114,6 +133,7 @@
     <van-popup v-model:show="showEdit" position="bottom" round>
       <div class="edit-panel">
         <h3 class="edit-panel__title">编辑资料</h3>
+
         <van-cell-group inset>
           <van-field
             v-model="editForm.nickname"
@@ -122,11 +142,13 @@
             maxlength="20"
             show-word-limit
           />
+
           <van-field
             v-model="editForm.avatarUrl"
             label="头像"
             placeholder="头像图片链接（选填）"
           />
+
           <van-field
             v-model="editForm.bio"
             label="简介"
@@ -138,8 +160,15 @@
             placeholder="介绍一下自己吧"
           />
         </van-cell-group>
+
         <div class="edit-panel__actions">
-          <van-button block round type="primary" :loading="saving" @click="saveProfile">
+          <van-button
+            block
+            round
+            type="primary"
+            :loading="saving"
+            @click="saveProfile"
+          >
             保存
           </van-button>
         </div>
@@ -199,7 +228,11 @@ const emptyText = computed(() => {
 })
 
 const showEmpty = computed(
-  () => !initialLoading.value && !error.value && posts.value.length === 0 && finished.value
+  () =>
+    !initialLoading.value &&
+    !error.value &&
+    posts.value.length === 0 &&
+    finished.value
 )
 
 /* ============================ 资料 ============================ */
@@ -207,6 +240,7 @@ const showEmpty = computed(
 async function loadProfile() {
   const id = userStore.userId
   if (id === null || id === undefined) return
+
   try {
     const data = await userApi.getUser(id)
     if (data) {
@@ -228,19 +262,24 @@ function openEdit() {
 
 async function saveProfile() {
   if (saving.value) return
+
   const nickname = editForm.nickname.trim()
   if (!nickname) {
     showToast('昵称不能为空')
     return
   }
+
   saving.value = true
+
   try {
     const payload = {
       nickname,
       avatarUrl: editForm.avatarUrl.trim(),
       bio: editForm.bio.trim()
     }
+
     const data = await userApi.updateMe(payload)
+
     if (data) {
       profile.value = data
       userStore.setUser({ ...(userStore.user || {}), ...data })
@@ -248,6 +287,7 @@ async function saveProfile() {
       profile.value = { ...displayUser.value, ...payload }
       userStore.setUser({ ...(userStore.user || {}), ...payload })
     }
+
     avatarBroken.value = false
     showEdit.value = false
     showToast('资料已更新')
@@ -266,7 +306,9 @@ async function saveProfile() {
  */
 async function probeAdmin() {
   if (adminProbed || !userStore.isLoggedIn) return
+
   adminProbed = true
+
   try {
     await adminApi.getAudits({ status: 2, size: 1 }, { silent: true })
     isAdmin.value = true
@@ -283,9 +325,11 @@ function getFetcher() {
   if (activeTab.value === 1) {
     return (params) => userApi.getMyLikes(params)
   }
+
   if (activeTab.value === 2) {
     return (params) => userApi.getMyCollections(params)
   }
+
   return (params) => userApi.getUserPosts(userStore.userId, params)
 }
 
@@ -302,19 +346,28 @@ async function fetchList(reset = false) {
   // 记录发起请求时的 tab，响应回来时如果 tab 已切换则丢弃
   const tab = activeTab.value
   const seq = ++fetchSeq
+
   error.value = false
+
   const firstPage = posts.value.length === 0
   if (firstPage) initialLoading.value = true
 
   try {
     const fetcher = getFetcher()
+
     const data = await fetcher({
       cursor: reset ? '' : nextCursor.value,
       size: PAGE_SIZE
     })
+
     if (seq !== fetchSeq || tab !== activeTab.value) return
+
     const items = data && Array.isArray(data.items) ? data.items : []
-    posts.value = reset || firstPage ? items : posts.value.concat(items)
+
+    posts.value = reset || firstPage
+      ? items
+      : posts.value.concat(items)
+
     nextCursor.value = (data && data.nextCursor) || ''
     finished.value = !(data && data.hasMore) || !nextCursor.value
   } catch (e) {
@@ -346,8 +399,11 @@ async function onLoad() {
     loading.value = false
     return
   }
+
   if (loadingMore) return
+
   loadingMore = true
+
   try {
     await fetchList(false)
   } finally {
@@ -364,7 +420,9 @@ async function onRefresh() {
   finished.value = false
   error.value = false
   initialLoading.value = true
+
   await fetchList(true)
+
   await nextTick()
   listRef.value?.check?.()
 }
@@ -410,6 +468,7 @@ async function confirmLogout() {
   } catch (e) {
     // 即使服务端退出失败，本地也要清理登录态
   }
+
   userStore.logout()
   showToast('已退出登录')
   router.replace('/login')
@@ -417,6 +476,7 @@ async function confirmLogout() {
 
 onMounted(() => {
   if (!userStore.isLoggedIn) return
+
   loading.value = true
   loadProfile()
   fetchList(true)
@@ -449,19 +509,6 @@ onMounted(() => {
   margin: 3px 0 0;
   font-size: 11px;
   color: #969799;
-}
-
-.me-admin-entry {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
-  border: 1px solid #ebedf0;
-  border-radius: 999px;
-  background: #f7f8fa;
-  color: #646566;
-  font-size: 12px;
-  cursor: pointer;
 }
 
 .me-profile {
@@ -541,6 +588,12 @@ onMounted(() => {
   color: #969799;
 }
 
+/* 账号操作菜单 */
+.me-menu {
+  margin-top: 12px !important;
+  margin-bottom: 12px !important;
+}
+
 .me-tabs {
   background: #fff;
 }
@@ -556,8 +609,18 @@ onMounted(() => {
   gap: 10px;
 }
 
-.me-menu {
-  margin-top: 20px !important;
+.list-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 0;
+  font-size: 13px;
+  color: #969799;
+}
+
+.list-error__btn {
+  flex: none;
 }
 
 .edit-panel {

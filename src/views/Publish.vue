@@ -269,7 +269,7 @@ async function onSubmit() {
 
     if (status === 2) {
       showToast('发布成功')
-      if (id !== null && id !== undefined) router.replace(`/post/${id}`)
+      if (id !== null && id !== undefined) router.push(`/post/${id}`)
       else router.replace('/')
     } else if (status === 1) {
       showToast('已提交审核，通过后自动发布')
@@ -290,8 +290,11 @@ async function onSubmit() {
 /* ============================ 导航 ============================ */
 
 function goBack() {
-  if (window.history.length > 1) router.back()
-  else router.replace('/')
+  if (window.history.state && window.history.state.back) {
+    router.back()
+  } else {
+    router.replace('/')
+  }
 }
 
 onMounted(loadTopics)

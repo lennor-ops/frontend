@@ -57,6 +57,13 @@ const routes = [
     meta: { title: '帖子详情' }
   },
   {
+    // 放在 /post/:id 之后：三段路径不会被两段的 :id 吞掉
+    path: '/post/:id/edit',
+    name: 'post-edit',
+    component: () => import('@/views/EditPost.vue'),
+    meta: { requiresAuth: true, title: '编辑帖子' }
+  },
+  {
     path: '/user/:id',
     name: 'user-profile',
     component: () => import('@/views/UserProfile.vue'),

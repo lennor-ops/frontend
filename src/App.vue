@@ -7,11 +7,11 @@
 
     <!-- 底部 TabBar：仅在 meta.tabbar 为 true 的页面显示 -->
     <van-tabbar v-if="showTabbar" route fixed placeholder safe-area-inset-bottom>
-      <van-tabbar-item replace to="/" icon="home-o">首页</van-tabbar-item>
-      <van-tabbar-item replace to="/topics" icon="apps-o">板块</van-tabbar-item>
-      <van-tabbar-item replace to="/publish" icon="add-o">发布</van-tabbar-item>
-      <van-tabbar-item replace to="/notifications" icon="chat-o" :badge="badge">消息</van-tabbar-item>
-      <van-tabbar-item replace to="/me" icon="user-o">我的</van-tabbar-item>
+      <van-tabbar-item to="/" icon="home-o">首页</van-tabbar-item>
+      <van-tabbar-item to="/topics" icon="apps-o">板块</van-tabbar-item>
+      <van-tabbar-item to="/publish" icon="add-o">发布</van-tabbar-item>
+      <van-tabbar-item to="/notifications" icon="chat-o" :badge="badge">消息</van-tabbar-item>
+      <van-tabbar-item to="/me" icon="user-o">我的</van-tabbar-item>
     </van-tabbar>
   </div>
 </template>

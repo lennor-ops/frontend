@@ -218,7 +218,6 @@ async function refreshAccessToken() {
           silent: true
         }
       )
-      console.log('refreshAccessToken real post')
       if (!tokens?.accessToken || !tokens?.refreshToken) {
         const err = new Error('刷新接口没有返回有效的 Token')
         err.status = 500

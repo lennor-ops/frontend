@@ -18,6 +18,18 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true
         // 后端接口本身带 /api/v1 前缀，因此这里不做路径重写
+      },
+      /**
+       * 上传的图片也要代理。
+       *
+       * 上传接口返回的是相对路径 /upload/yyyy/MM/xxx.png，
+       * 后端由 WebConfig 把 /upload/** 映射到本地磁盘目录。
+       * 如果不代理，这个请求会落到 Vite（5173）上，
+       * 而那里根本没有这个文件，图片就会显示为裂图。
+       */
+      '/upload': {
+        target: 'http://localhost:8080',
+        changeOrigin: true
       }
     }
   }

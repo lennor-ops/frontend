@@ -56,11 +56,18 @@ async function refreshUnread() {
   }
 }
 
-/** 通知页标记已读后，通过自定义事件通知这里刷新角标 */
+/** 通知页标记已读后，通过自定义事件通知这里清掉角标 */
 function handleUnreadRefresh() {
-  // 先本地清零，避免旧请求晚到导致角标不回退
+  /**
+   * 只本地清零，不再查一次接口。
+   *
+   * 原因：通知页的 markAllRead 已经把这个用户所有未读都标记了
+   * （`id <= 最新一条`），再查 COUNT(*) 结果必然是 0，纯属浪费。
+   *
+   * 万一标记的瞬间正好有新通知进来，角标会暂时显示 0；
+   * 下次切换 Tab 页时 watch(route.path) 会重新拉取，自动纠正。
+   */
   unreadCount.value = 0
-  refreshUnread()
 }
 
 // 切换到 TabBar 页面时刷新角标（例如从消息页返回首页）

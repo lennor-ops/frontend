@@ -3,11 +3,7 @@
     <header class="notify-header">
       <div class="notify-header__text">
         <h1>消息</h1>
-        <p>{{ unreadText }}</p>
       </div>
-      <span v-if="unreadCount > 0" class="notify-badge">
-        {{ unreadCount > 99 ? '99+' : unreadCount }}
-      </span>
     </header>
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
@@ -100,24 +96,16 @@ const error = ref(false)
 const nextCursor = ref('')
 const listRef = ref(null)
 
-const unreadCount = ref(0)
 const brokenAvatars = reactive({})
 
 /** 请求序号：下拉刷新时丢弃过期响应 */
 let fetchSeq = 0
 /** 本次进入页面是否已经标记过已读 */
 let readMarked = false
-/** 标记已读成功后，忽略可能晚到的未读数响应 */
-let unreadCleared = false
 
 const showEmpty = computed(
   () => !initialLoading.value && !error.value && list.value.length === 0 && finished.value
 )
-
-const unreadText = computed(() => {
-  if (unreadCount.value > 0) return `你有 ${unreadCount.value} 条未读消息`
-  return '所有消息都已读'
-})
 
 /* ============================ 文案映射 ============================ */
 
@@ -156,17 +144,6 @@ function notificationText(item) {
 
 /* ============================ 数据加载 ============================ */
 
-async function loadUnreadCount() {
-  try {
-    const data = await notificationApi.getUnreadCount()
-    if (!unreadCleared) {
-      unreadCount.value = Number(data && data.count) || 0
-    }
-  } catch (e) {
-    if (!unreadCleared) unreadCount.value = 0
-  }
-}
-
 /**
  * 标记已读：列表按时间倒序，取第一条（最新）的 id 作为 upToId。
  * 这里不比较 id 大小，兼容后端使用字符串 / UUID 主键的情况。
@@ -174,6 +151,7 @@ async function loadUnreadCount() {
  */
 async function markAllRead(items) {
   if (readMarked || !Array.isArray(items) || !items.length) return
+
   const first = items[0]
   if (!first || first.id === undefined || first.id === null || first.id === '') return
 
@@ -182,15 +160,21 @@ async function markAllRead(items) {
 
   try {
     await notificationApi.markRead(upToId)
-    items.forEach((item) => {
-      item.isRead = true
-    })
-    unreadCount.value = 0
-    unreadCleared = true
+
+    /**
+     * 【刻意不修改 item.isRead】
+     *
+     * 数据库已经标记为已读（语义上"你看过了"），但界面上保留红点，
+     * 让用户能看清"哪几条是这次新来的"。
+     * 下次进入页面时后端返回 isRead=true，红点才会消失。
+     *
+     * 如果在这里改成 item.isRead = true，红点会在进页面的瞬间全部消失，
+     * 用户根本来不及分辨哪些是新通知。
+     */
+
     // 通知 App.vue 刷新 TabBar 角标
     window.dispatchEvent(new Event('heimu:unread-refresh'))
   } catch (e) {
-    // 标记失败不影响列表浏览，允许下次刷新重试
     readMarked = false
   }
 }
@@ -258,14 +242,12 @@ async function onRefresh() {
   // 列表清空期间也要标记加载中，否则空列表会被 van-list 判定成"触底"
   loading.value = true
   readMarked = false
-  unreadCleared = false
   refreshing.value = true
   list.value = []
   nextCursor.value = ''
   finished.value = false
   error.value = false
   initialLoading.value = true
-  loadUnreadCount()
   await fetchList(true)
   await nextTick()
   listRef.value?.check?.()
@@ -295,7 +277,6 @@ function openNotification(item) {
 
 onMounted(() => {
   loading.value = true
-  loadUnreadCount()
   fetchList(true)
 })
 </script>

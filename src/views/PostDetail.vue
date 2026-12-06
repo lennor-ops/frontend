@@ -337,6 +337,9 @@ const statusTip = computed(() => {
   if (!post.value || post.value.status === undefined || post.value.status === null) return ''
   if (post.value.status === 1) return '该帖子正在审核中，仅自己可见'
   if (post.value.status === 3) return '该帖子审核未通过，仅自己可见'
+  // 4（作者删除）不会再走到这里：findDetail 已经用 status <> 4 直接 404。
+  // 5（管理员下架）仍然可见，需要告知作者原因。
+  if (post.value.status === 5) return '该帖子已被管理员下架'
   return ''
 })
 
@@ -937,7 +940,8 @@ onMounted(loadPost)
   font-size: 12px;
 }
 
-.post-status-tip.is-3 {
+.post-status-tip.is-3,
+.post-status-tip.is-5 {
   background: #ffecec;
   color: #ee0a24;
 }

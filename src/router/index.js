@@ -113,9 +113,31 @@ router.beforeEach((to) => {
   return true
 })
 
-router.afterEach((to) => {
+const routeTrace = []
+router.afterEach((to, from) => {
   const baseTitle = '黑盒游戏社区'
   document.title = to.meta.title ? `${to.meta.title} · ${baseTitle}` : baseTitle
+
+    const state = window.history.state
+
+  routeTrace.push({
+    time: new Date().toLocaleTimeString(),
+    from: from.fullPath,
+    to: to.fullPath,
+    back: state?.back,
+    current: state?.current,
+    forward: state?.forward,
+    position: state?.position,
+    replaced: state?.replaced
+  })
+
+  console.group('路由变化')
+  console.log('来源路由:', from.fullPath)
+  console.log('目标路由:', to.fullPath)
+  console.log('当前浏览器历史状态:', state)
+  console.log('浏览器历史记录总数:', window.history.length)
+  console.table(routeTrace)
+  console.groupEnd()
 })
 
 export default router

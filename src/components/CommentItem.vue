@@ -24,7 +24,7 @@
 
       <!-- 内容：纯文本插值 + pre-wrap，禁止 v-html -->
       <div v-if="comment.deleted" class="comment-item__deleted">
-        {{ comment.deletedType === 2 ? '该评论已被管理员屏蔽' : '该评论已删除' }}
+        {{ comment.deleted === 2 ? '该评论已被管理员屏蔽' : '该评论已删除' }}
       </div>
       <div v-else class="comment-item__content">{{ comment.content || '' }}</div>
 

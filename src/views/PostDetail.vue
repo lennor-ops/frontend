@@ -763,7 +763,7 @@ async function deleteComment(comment) {
 
   try {
     await commentApi.remove(comment.id)
-    comment.deleted = true
+    comment.deleted = 1
     comment.content = ''
     if (post.value) {
       post.value.commentCount = Math.max(0, (Number(post.value.commentCount) || 0) - 1)

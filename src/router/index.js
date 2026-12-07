@@ -64,6 +64,12 @@ const routes = [
     meta: { requiresAuth: true, title: '编辑帖子' }
   },
   {
+    path: '/search',
+    name: 'search',
+    component: () => import('@/views/Search.vue'),
+    meta: { title: '搜索' }
+  },
+  {
     path: '/user/:id',
     name: 'user-profile',
     component: () => import('@/views/UserProfile.vue'),

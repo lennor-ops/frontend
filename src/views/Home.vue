@@ -10,20 +10,27 @@
         </div>
       </div>
 
-      <button v-if="!isLoggedIn" type="button" class="home-login-btn" @click="goLogin">
-        登录
-      </button>
-      <button v-else type="button" class="home-avatar-btn" aria-label="我的主页" @click="goMe">
-        <span class="avatar-box home-avatar">
-          <span>{{ firstChar(userStore.displayName) }}</span>
-          <img
-            v-if="userStore.user && userStore.user.avatarUrl && !homeAvatarBroken"
-            :src="userStore.user.avatarUrl"
-            alt=""
-            @error="homeAvatarBroken = true"
-          />
-        </span>
-      </button>
+      <div class="home-header-actions">
+        <!-- 搜索：只放图标，放在头像左边 -->
+        <button type="button" class="home-search-btn" aria-label="搜索" @click="goSearch">
+          <van-icon name="search" />
+        </button>
+
+        <button v-if="!isLoggedIn" type="button" class="home-login-btn" @click="goLogin">
+          登录
+        </button>
+        <button v-else type="button" class="home-avatar-btn" aria-label="我的主页" @click="goMe">
+          <span class="avatar-box home-avatar">
+            <span>{{ firstChar(userStore.displayName) }}</span>
+            <img
+              v-if="userStore.user && userStore.user.avatarUrl && !homeAvatarBroken"
+              :src="userStore.user.avatarUrl"
+              alt=""
+              @error="homeAvatarBroken = true"
+            />
+          </span>
+        </button>
+      </div>
     </header>
 
     <!-- 未登录提示 -->
@@ -273,6 +280,10 @@ function retry() {
 
 /* ============================ 导航 ============================ */
 
+function goSearch() {
+  router.push('/search')
+}
+
 function goLogin() {
   router.push({ path: '/login', query: { redirect: '/' } })
 }
@@ -363,6 +374,35 @@ onMounted(async () => {
   width: 34px;
   height: 34px;
   font-size: 14px;
+}
+
+/* header 右侧：搜索 + 登录/头像 */
+.home-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.home-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #323233;
+  /* 放大镜放大到 22px，和 34px 的圆形按钮比例协调 */
+  font-size: 22px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.home-search-btn:active {
+  background: rgba(0, 0, 0, 0.05);
 }
 
 .home-guest-tip {

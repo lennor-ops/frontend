@@ -83,9 +83,11 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { notificationApi, PAGE_SIZE } from '@/api'
 import { firstChar, formatTime } from '@/utils/format'
+import { useNotificationStore } from '@/stores/notification'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
+const notifStore = useNotificationStore()
 
 const list = ref([])
 const loading = ref(false)
@@ -172,8 +174,8 @@ async function markAllRead(items) {
      * 用户根本来不及分辨哪些是新通知。
      */
 
-    // 通知 App.vue 刷新 TabBar 角标
-    window.dispatchEvent(new Event('heimu:unread-refresh'))
+    // 直接改 store，App.vue 的 TabBar 角标会自动跟着变
+    notifStore.clear()
   } catch (e) {
     readMarked = false
   }

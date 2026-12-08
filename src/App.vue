@@ -17,16 +17,17 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { notificationApi } from '@/api'
+import { useNotificationStore } from '@/stores/notification'
 
 const route = useRoute()
 const userStore = useUserStore()
+const notifStore = useNotificationStore()
 
-/** 未读通知数，用于 TabBar 角标 */
-const unreadCount = ref(0)
+/** 未读通知数（数据源在 notification store，这里只是只读映射，模板用 badge） */
+const unreadCount = computed(() => notifStore.unreadCount)
 
 const showTabbar = computed(() => Boolean(route.meta && route.meta.tabbar))
 
@@ -35,46 +36,11 @@ const badge = computed(() => {
   return unreadCount.value > 99 ? '99+' : String(unreadCount.value)
 })
 
-/** 请求序号：标记已读后可能并发请求，丢弃旧响应避免角标回退 */
-let unreadSeq = 0
-
-/** 拉取未读通知数，失败时静默（不打断页面） */
-async function refreshUnread() {
-  if (!userStore.isLoggedIn) {
-    unreadCount.value = 0
-    return
-  }
-  const seq = ++unreadSeq
-  try {
-    // allowGuest:true —— 红点属于辅助信息，取不到时只清登录态，不把正在浏览的人踢到登录页
-    // silent:true     —— 失败也不弹 toast，避免打断阅读
-    const data = await notificationApi.getUnreadCount({ silent: true })
-    if (seq !== unreadSeq) return
-    unreadCount.value = Number(data && data.count) || 0
-  } catch (e) {
-    // 通知数属于辅助信息，失败不提示，也保留当前值
-  }
-}
-
-/** 通知页标记已读后，通过自定义事件通知这里清掉角标 */
-function handleUnreadRefresh() {
-  /**
-   * 只本地清零，不再查一次接口。
-   *
-   * 原因：通知页的 markAllRead 已经把这个用户所有未读都标记了
-   * （`id <= 最新一条`），再查 COUNT(*) 结果必然是 0，纯属浪费。
-   *
-   * 万一标记的瞬间正好有新通知进来，角标会暂时显示 0；
-   * 下次切换 Tab 页时 watch(route.path) 会重新拉取，自动纠正。
-   */
-  unreadCount.value = 0
-}
-
 // 切换到 TabBar 页面时刷新角标（例如从消息页返回首页）
 watch(
   () => route.path,
   () => {
-    if (showTabbar.value) refreshUnread()
+    if (showTabbar.value) notifStore.refresh()
   }
 )
 
@@ -82,20 +48,15 @@ watch(
 watch(
   () => userStore.isLoggedIn,
   (loggedIn) => {
-    if (!loggedIn) unreadCount.value = 0
-    else refreshUnread()
+    if (!loggedIn) notifStore.clear()
+    else notifStore.refresh()
   }
 )
 
 onMounted(() => {
-  window.addEventListener('heimu:unread-refresh', handleUnreadRefresh)
   // 只在有 TabBar 的页面拉红点。
   // 详情页/登录页等没有 TabBar，没必要为了一个看不见的角标多打一个请求。
-  if (showTabbar.value) refreshUnread()
-})
-
-onUnmounted(() => {
-  window.removeEventListener('heimu:unread-refresh', handleUnreadRefresh)
+  if (showTabbar.value) notifStore.refresh()
 })
 </script>
 

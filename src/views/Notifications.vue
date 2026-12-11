@@ -40,7 +40,7 @@
                   <span>{{ firstChar(item.actorNickname) }}</span>
                   <img
                     v-if="item.actorAvatar && !brokenAvatars[item.id]"
-                    :src="item.actorAvatar"
+                    :src="assetUrl(item.actorAvatar)"
                     alt=""
                     loading="lazy"
                     @error="brokenAvatars[item.id] = true"
@@ -79,6 +79,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { notificationApi, PAGE_SIZE } from '@/api'

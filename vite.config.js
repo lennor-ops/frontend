@@ -2,8 +2,16 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-// Vite 配置：开发环境把 /api 代理到后端 8080 端口
-export default defineConfig({
+/**
+ * Vite 配置
+ *
+ * - 开发（mode=development）：/api、/upload 代理到后端 8080
+ * - Web 构建（默认）：base 为 /，与 Nginx 同源部署一致
+ * - Android 构建（mode=android）：base 为 ./，
+ *   Capacitor 的 WebView 用自定义 scheme 加载，绝对路径 /assets 会 404
+ */
+export default defineConfig(({ mode }) => ({
+  base: mode === 'android' ? './' : '/',
   plugins: [vue()],
   resolve: {
     alias: {
@@ -33,4 +41,4 @@ export default defineConfig({
       }
     }
   }
-})
+}))

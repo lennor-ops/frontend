@@ -54,7 +54,7 @@
               <span>{{ firstChar(post.authorNickname) }}</span>
               <img
                 v-if="post.authorAvatar && !avatarBroken"
-                :src="post.authorAvatar"
+                :src="assetUrl(post.authorAvatar)"
                 alt=""
                 @error="avatarBroken = true"
               />
@@ -69,7 +69,7 @@
           </button>
 
           <van-button
-            v-if="!post.isMine"
+            v-if="!post.isMine && post.authorStatus !== 3"
             size="small"
             round
             :type="isFollowing ? 'default' : 'primary'"
@@ -101,7 +101,7 @@
             class="post-image-item"
             @click="previewImage(index)"
           >
-            <van-image :src="image" fit="cover" width="100%" height="100%" radius="8">
+            <van-image :src="assetUrl(image)" fit="cover" width="100%" height="100%" radius="8">
               <template #error>
                 <div class="image-error">图片加载失败</div>
               </template>
@@ -259,6 +259,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {

@@ -24,7 +24,7 @@
             <span>{{ firstChar(userStore.displayName) }}</span>
             <img
               v-if="userStore.user && userStore.user.avatarUrl && !homeAvatarBroken"
-              :src="userStore.user.avatarUrl"
+              :src="assetUrl(userStore.user.avatarUrl)"
               alt=""
               @error="homeAvatarBroken = true"
             />
@@ -100,6 +100,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { postApi, topicApi, PAGE_SIZE } from '@/api'

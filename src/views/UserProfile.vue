@@ -36,7 +36,7 @@
             <span>{{ firstChar(user.nickname || user.username) }}</span>
             <img
               v-if="user.avatarUrl && !avatarBroken"
-              :src="user.avatarUrl"
+              :src="assetUrl(user.avatarUrl)"
               alt=""
               @error="avatarBroken = true"
             />
@@ -48,7 +48,7 @@
           </div>
 
           <van-button
-            v-if="!user.isMe"
+            v-if="!user.isMe && user.status !== 3"
             class="profile-follow"
             size="small"
             round
@@ -71,7 +71,7 @@
           </van-button>
         </div>
 
-        <p class="profile-bio">{{ user.bio || '这个人很懒，还没有填写简介' }}</p>
+        <p v-if="userBio" class="profile-bio">{{ userBio }}</p>
 
         <div class="profile-stats">
           <div class="profile-stat">
@@ -146,6 +146,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
@@ -178,6 +179,12 @@ const listRef = ref(null)
 
 /** 请求序号：切换用户 / 下拉刷新时丢弃过期响应 */
 let fetchSeq = 0
+
+/** 注销账号不展示签名：后端已清空 bio，这里避免再落到"很懒"的默认文案 */
+const userBio = computed(() => {
+  if (!user.value || user.value.status === 3) return ''
+  return user.value.bio || '这个人很懒，还没有填写简介'
+})
 
 const navTitle = computed(() => {
   if (user.value) return user.value.nickname || user.value.username || '用户主页'

@@ -15,7 +15,7 @@
           <span>{{ firstChar(displayUser.nickname || displayUser.username) }}</span>
           <img
             v-if="displayUser.avatarUrl && !avatarBroken"
-            :src="displayUser.avatarUrl"
+            :src="assetUrl(displayUser.avatarUrl)"
             alt=""
             @error="avatarBroken = true"
           />
@@ -178,6 +178,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'

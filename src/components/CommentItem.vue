@@ -5,7 +5,7 @@
       <span>{{ firstChar(comment.authorNickname) }}</span>
       <img
         v-if="comment.authorAvatar && !avatarBroken"
-        :src="comment.authorAvatar"
+        :src="assetUrl(comment.authorAvatar)"
         alt=""
         loading="lazy"
         @error="avatarBroken = true"
@@ -103,6 +103,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { computed, ref, watch } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { firstChar, formatCount, formatTime } from '@/utils/format'

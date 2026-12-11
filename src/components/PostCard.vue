@@ -6,7 +6,7 @@
         <span>{{ firstChar(post.authorNickname) }}</span>
         <img
           v-if="post.authorAvatar && !avatarBroken"
-          :src="post.authorAvatar"
+          :src="assetUrl(post.authorAvatar)"
           alt=""
           loading="lazy"
           @error="avatarBroken = true"
@@ -33,7 +33,7 @@
       </div>
 
       <div v-if="post.coverUrl && !coverBroken" class="post-card__cover">
-        <img :src="post.coverUrl" alt="" loading="lazy" @error="coverBroken = true" />
+        <img :src="assetUrl(post.coverUrl)" alt="" loading="lazy" @error="coverBroken = true" />
       </div>
     </div>
 
@@ -56,6 +56,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { firstChar, formatCount, formatTime } from '@/utils/format'

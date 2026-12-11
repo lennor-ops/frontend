@@ -17,8 +17,15 @@ const TOKEN_KEY = 'heimu_access_token'
 const REFRESH_TOKEN_KEY = 'heimu_refresh_token'
 const USER_KEY = 'heimu_user'
 
+/**
+ * 接口基地址。
+ *
+ * - Web 开发 / 同源部署：默认 /api/v1，由 Vite 代理或 Nginx 转发
+ * - Capacitor App：由 VITE_API_BASE_URL 注入后端绝对地址
+ *   （WebView 页面自身是 https://localhost，相对路径会打到 App 内部）
+ */
 const request = axios.create({
-  baseURL: '/api/v1',
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
   timeout: 15000
 })
 
@@ -120,9 +127,9 @@ async function expireSession(message, silent = false, { redirect = true } = {}) 
       }
 
       /**
-       * redirect 由调用方传入（shouldRedirectToLogin 计算）：
-       * - 浏览类 GET（feed / 帖子详情 / 评论列表）→ 只清登录态，留在当前页
-       * - 写操作（点赞/评论/关注）→ 跳登录，因为那本来就需要登录
+       * redirect 由调用方传入（shouldRedirectToLogin 按<b>当前路由</b>计算）：
+       * - 当前页 requiresAuth（/me、/notifications、/publish……）→ 跳登录，带 redirect 回跳
+       * - 当前页是公开页（/、/post/:id、/user/:id……）→ 只清登录态，留在原地当游客
        *
        * 这是"允许游客浏览"产品的关键：用户正在看帖子，
        * 不该因为一个后台请求刷新失败就被踢到登录页。
@@ -166,22 +173,36 @@ function isTokenExpiringSoon(token, skewMs = 60000) {
 
 
 /**
- * 失败后要不要跳登录页。
+ * 失败后要不要跳登录页 —— <b>只看「当前页面是否需要登录」</b>。
  *
- * 对应"access 过期 ≠ 登录态终止"这条规则：
- * - /auth/* 的失败自己处理，不跳
- * - 写操作（点赞/评论/关注）失败 → 跳登录，因为本来就是需要登录的动作
- * - 浏览类 GET 失败 → 留在当前页当游客（续期已经在"前置刷新"里做过了）
+ * <p>为什么不按 HTTP 方法判断（此前的做法）：
+ * <ol>
+ *   <li>一个页面会同时发多个请求（未读数轮询、watch 触发的刷新……），
+ *       按方法判断会出现"同一页上这个请求跳了、那个没跳"的分裂状态</li>
+ *   <li>它把语义搞反了：{@code GET /users/me/likes} 是必须登录才能看的页面，
+ *       却因为方法是 GET 被当成"游客可以继续浏览"；
+ *       而公开页上的一个点赞 POST 反而会把用户踢走</li>
+ * </ol>
  *
- * 为什么不给每个接口加标记：写操作和浏览请求的区分是稳定的，
- * 按 HTTP 方法判断比逐个接口打标更不容易漏。
+ * <p>页面才是用户感知的单位：他看得见的页面需要登录，登录态没了就该回登录页；
+ * 他只是在浏览公开内容，就留在原地当游客。
+ *
+ * <p>注：公开页上的写操作（点赞/关注/评论）在点击时已经由 {@code requireLogin()}
+ * 拦过一道，走到这里说明是 token 在操作瞬间过期，概率很低；
+ * 此时只清登录态、不跳页面，用户重新登录后还能回到原位置。
  */
-function shouldRedirectToLogin(config) {
-  const url = String(config.url || '')
-  if (url.startsWith('/auth/')) return false
-
-  const method = String(config.method || 'get').toLowerCase()
-  return method === 'post' || method === 'patch' || method === 'put' || method === 'delete'
+async function shouldRedirectToLogin() {
+  try {
+    const { default: router } = await import('@/router')
+    const route = router.currentRoute.value
+    if (!route) return false
+    // 登录页自己收到 401（例如 refresh 失败）不能再跳自己，否则会来回弹
+    if (route.path === '/login') return false
+    return Boolean(route.meta && route.meta.requiresAuth)
+  } catch (e) {
+    // 路由尚未就绪时按"不跳"处理，避免把用户踢出正在看的公开页
+    return false
+  }
 }
 
 
@@ -392,7 +413,7 @@ request.interceptors.response.use(
           await expireSession(
             serverMessage || '登录已过期，请重新登录',
             silent,
-            { redirect: shouldRedirectToLogin(config) }
+            { redirect: await shouldRedirectToLogin() }
           )
 
           return Promise.reject(error)
@@ -422,9 +443,7 @@ request.interceptors.response.use(
          * 尝试刷新。
          */
         try {
-          console.log('refreshAccessToke start ', config.url)
           const newAccessToken = await refreshAccessToken()
-          console.log('refreshAccessToken end', config.urlL)
           // 使用新 Token 重试原请求
           config.headers = config.headers || {}
           config.headers.Authorization = `Bearer ${newAccessToken}`
@@ -447,7 +466,7 @@ request.interceptors.response.use(
             await expireSession(
               '登录已过期，请重新登录',
               silent,
-              { redirect: shouldRedirectToLogin(config) }
+              { redirect: await shouldRedirectToLogin() }
             )
           } else if (!silent) {
             // 网络异常、超时、服务器 500 等，不直接清理登录态

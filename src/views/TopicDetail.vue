@@ -15,7 +15,7 @@
         <span class="topic-hero__icon">
           <img
             v-if="topic.iconUrl && !iconBroken"
-            :src="topic.iconUrl"
+            :src="assetUrl(topic.iconUrl)"
             alt=""
             @error="iconBroken = true"
           />
@@ -94,6 +94,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { postApi, topicApi, PAGE_SIZE } from '@/api'

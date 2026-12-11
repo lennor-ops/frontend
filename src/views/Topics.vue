@@ -34,7 +34,7 @@
               <span class="topic-icon">
                 <img
                   v-if="topic.iconUrl && !brokenIcons[topic.id]"
-                  :src="topic.iconUrl"
+                  :src="assetUrl(topic.iconUrl)"
                   alt=""
                   loading="lazy"
                   @error="brokenIcons[topic.id] = true"
@@ -54,6 +54,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { topicApi } from '@/api'

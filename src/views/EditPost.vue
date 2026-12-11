@@ -89,6 +89,7 @@
 </template>
 
 <script setup>
+import { assetUrl } from '@/utils/asset'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
@@ -153,7 +154,7 @@ async function loadPost() {
     // 后端给的是 url 数组，van-uploader 需要 fileList（带 status）
     fileList.value = (post.images || [])
       .filter((url) => typeof url === 'string' && url !== '')
-      .map((url) => ({ url, isImage: true, status: 'done' }))
+      .map((url) => ({ url: assetUrl(url), serverUrl: url, isImage: true, status: 'done' }))
   } catch (e) {
     error.value = true
   } finally {
@@ -176,7 +177,9 @@ async function afterRead(file) {
     try {
       const data = await uploadApi.uploadImage(item.file)
       if (!data || !data.url) throw new Error('上传返回为空')
-      item.url = data.url
+      // serverUrl 存后端相对路径（提交用），url 存绝对地址（预览用）
+      item.serverUrl = data.url
+      item.url = assetUrl(data.url)
       item.status = 'done'
       item.message = ''
     } catch (e) {
@@ -196,7 +199,7 @@ watch(
   fileList,
   (list) => {
     images.value = (list || [])
-      .map((item) => (item && item.url ? item.url : ''))
+      .map((item) => (item && (item.serverUrl || item.url) ? (item.serverUrl || item.url) : ''))
       .filter((url) => typeof url === 'string' && url !== '')
   },
   { deep: true }

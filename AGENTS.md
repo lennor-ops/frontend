@@ -45,10 +45,13 @@
 - 性能项一律进 `PERF_NOTES.md` 并标优先级。
 - 文档与代码冲突时先问是文档错还是代码错，不擅自改。
 
-## 六、移动端改造（进行中）
+## 六、移动端改造（首版已完成 2026-12-11）
 
-- 方案：**Capacitor 8**，构建端在 Windows，开发端在 WSL。
-- API 基地址用 `VITE_API_BASE_URL` 注入；Android 调试期用 `http://192.168.2.78:8080/api/v1`。
-- 图片等静态资源统一走 `assetUrl()` 拼后端 origin。
-- 路由改 `createWebHashHistory()`；Vite `base: './'`。
-- 后端地址 `192.168.2.78` 需要 Windows 端口代理（管理员 `netsh interface portproxy`）才能从手机访问 WSL 的 8080。
+- Capacitor **8.6.3**，appId `com.heimu.community`，`frontend/android/` 已纳入 Git。
+- API 基地址用 `VITE_API_BASE_URL` 注入；Android 调试期 `http://192.168.2.78:8080/api/v1`（改 `frontend/.env.android`）。
+- 图片等静态资源统一走 `assetUrl()`（`frontend/src/utils/asset.js`）拼后端 origin。
+- 路由已改 `createWebHashHistory()`；Vite 在 `mode=android` 时 `base: './'`。
+- 构建文档：`frontend/docs/ANDROID_BUILD.md`；端口转发脚本：`frontend/scripts/windows-portproxy.ps1`。
+- WSL 内构建环境：JDK 21 `~/opt/jdk21`、Android SDK `~/opt/android-sdk`（构建命令见文档）。
+- 尚未做：应用图标/启动页、物理返回键映射、Android 15 edge-to-edge 安全区、Windows 侧 Android Studio 环境、release 签名。
+- 后端地址 `192.168.2.78` 需要 Windows 端口代理（管理员运行上述脚本）才能从手机访问 WSL 的 8080。

@@ -23,3 +23,5 @@ gradlew text eol=lf
 *.so binary
 *.aar binary
 *.zip binary
+# Windows PowerShell 脚本：统一 CRLF 检出（内容里的 UTF-8 BOM 由文件本身保留）
+*.ps1 text eol=crlf

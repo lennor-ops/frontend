@@ -1,5 +1,5 @@
 <template>
-  <div class="home-page">
+  <div ref="pageRef" class="home-page">
     <!-- 顶部品牌栏 -->
     <header class="home-header">
       <div class="home-brand">
@@ -101,7 +101,7 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { onPostUpdated } from '@/utils/postBus'
 import { useRouter } from 'vue-router'
 import { postApi, topicApi, PAGE_SIZE } from '@/api'
@@ -298,6 +298,20 @@ function goMe() {
   router.push('/me')
 }
 
+const pageRef = ref(null)
+/** 容器滚动位置：keep-alive 切走时 DOM 会摘下来，scrollTop 会丢，这里自己存 */
+let savedScrollTop = 0
+
+onDeactivated(() => {
+  if (pageRef.value) savedScrollTop = pageRef.value.scrollTop
+})
+
+onActivated(() => {
+  nextTick(() => {
+    if (pageRef.value) pageRef.value.scrollTop = savedScrollTop
+  })
+})
+
 let offPostUpdated = null
 
 onMounted(async () => {
@@ -318,8 +332,17 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/**
+ * 实验（experiment/home-scroll-container）：
+ * 从 window 文档滚动改为固定高度的内部滚动容器，
+ * 用来对比 Android WebView 的 fling 手感是否更接近发帖页。
+ * 高度 = 视口 - 底部 TabBar（50px + 安全区），TabBar 的占位块补齐这部分。
+ */
 .home-page {
-  min-height: 100vh;
+  height: calc(100vh - 50px - var(--safe-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   padding-bottom: 8px;
 }
 

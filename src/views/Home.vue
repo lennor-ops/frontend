@@ -458,6 +458,33 @@ onMounted(async () => {
   -webkit-overflow-scrolling: touch;
 }
 
+/*
+ * 自定义滚动条。
+ *
+ * Android WebView 的原生（overlay）滚动条只画在根滚动容器上：
+ * window 滚动时它从屏幕最顶画到最底，容器滚动时内部 div 干脆不画。
+ * 要让滚动条「只在列表区显示」，只能自己画一条。
+ *
+ * 注意：自定义后滚动条常驻并占 4px 宽度（不是滚动时才闪现），
+ * 这是 WebView 里唯一能稳定看到它的方式。
+ */
+.home-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.home-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+}
+
+.home-scroll::-webkit-scrollbar-thumb:active {
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.home-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 .home-header {
   /* 现在 header 在滚动容器外面，不需要 sticky */
   position: relative;

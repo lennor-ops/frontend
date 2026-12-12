@@ -1,34 +1,34 @@
 <template>
   <div class="post-detail-page">
-    <van-nav-bar
-      title="帖子详情"
-      left-arrow
-      fixed
-      placeholder
-      safe-area-inset-top
-      @click-left="goBack"
-    >
-      <template #right>
-        <div v-if="post && post.isMine" class="nav-actions">
-          <button type="button" class="nav-action" @click="goEdit">
-            <van-icon name="edit" />
-            <span>编辑</span>
-          </button>
-          <button type="button" class="nav-action nav-action--danger" @click="deletePost">
-            <van-icon name="delete-o" />
-            <span>删除</span>
-          </button>
-        </div>
+    <!-- 顶部固定栏：返回 + 正文/评论切换 + 分享 -->
+    <header class="detail-nav">
+      <button type="button" class="detail-nav__btn" @click="goBack">
+        <van-icon name="arrow-left" size="20" />
+      </button>
+
+      <div class="detail-nav__tabs">
         <button
-          v-else-if="post"
           type="button"
-          class="nav-action"
-          @click="openReport"
+          class="detail-nav__tab"
+          :class="{ 'is-active': activeTab === 'body' }"
+          @click="activeTab = 'body'"
         >
-          举报
+          正文
         </button>
-      </template>
-    </van-nav-bar>
+        <button
+          type="button"
+          class="detail-nav__tab"
+          :class="{ 'is-active': activeTab === 'comments' }"
+          @click="activeTab = 'comments'"
+        >
+          评论
+        </button>
+      </div>
+
+      <button type="button" class="detail-nav__btn" @click="onShare">
+        <van-icon name="share-o" size="20" />
+      </button>
+    </header>
 
     <!-- 加载中 -->
     <div v-if="loading" class="page-loading">
@@ -44,8 +44,23 @@
     />
 
     <template v-else>
-      <!-- 正文 -->
-      <article class="post-article">
+      <!-- 正文 tab -->
+      <article v-show="activeTab === 'body'" class="post-article">
+        <!-- 作者本人的帖子：编辑 / 删除；别人的：举报 -->
+        <div class="post-tools">
+          <template v-if="post.isMine">
+            <button type="button" class="nav-action" @click="goEdit">
+              <van-icon name="edit" />
+              <span>编辑</span>
+            </button>
+            <button type="button" class="nav-action nav-action--danger" @click="deletePost">
+              <van-icon name="delete-o" />
+              <span>删除</span>
+            </button>
+          </template>
+          <button v-else type="button" class="nav-action" @click="openReport">举报</button>
+        </div>
+
         <h1 class="post-title">{{ post.title || '无标题' }}</h1>
 
         <div class="post-author">
@@ -152,11 +167,11 @@
         </button>
       </div>
 
-      <!-- 评论区 -->
-      <section class="comment-section">
+      <!-- 评论 tab -->
+      <section v-show="activeTab === 'comments'" class="comment-section">
         <div class="comment-section__head">
-          <h2>评论</h2>
-          <span class="text-secondary">共 {{ formatCount(post.commentCount) }} 条</span>
+          <span class="comment-section__count">评论 {{ formatCount(post.commentCount) }}</span>
+          <span class="comment-section__sort">热门</span>
         </div>
 
         <EmptyState
@@ -369,6 +384,8 @@ const commentText = ref('')
 const sendingComment = ref(false)
 /** 当前回复目标：{ rootId, parentId, replyToUserId, nickname } */
 const replyTarget = ref(null)
+/** 正文 / 评论 两个 tab */
+const activeTab = ref('body')
 /** 评论 / 回复弹层是否可见 */
 const showCommentPanel = ref(false)
 
@@ -734,9 +751,26 @@ function cancelReply() {
 }
 
 function scrollToComments() {
-  const el = document.querySelector('.comment-section')
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  activeTab.value = 'comments'
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+/**
+ * 分享：优先调系统分享面板，不支持就复制链接。
+ * Capacitor 的 WebView 里 navigator.share 一般可用（Android 8+）。
+ */
+async function onShare() {
+  if (!post.value) return
+  const url = window.location.href
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: post.value.title || '黑盒游戏社区', url })
+      return
+    }
+    await navigator.clipboard.writeText(url)
+    showToast('链接已复制')
+  } catch (e) {
+    // 用户取消分享，忽略
   }
 }
 
@@ -878,7 +912,94 @@ onMounted(loadPost)
 <style scoped>
 .post-detail-page {
   min-height: 100vh;
+  padding-top: calc(48px + var(--safe-top));
   padding-bottom: calc(92px + var(--safe-bottom));
+}
+
+/* ============================ 顶部固定栏 ============================ */
+
+.detail-nav {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--heimu-page-width);
+  height: calc(48px + var(--safe-top));
+  padding: var(--safe-top) 6px 0;
+  background: #fff;
+  border-bottom: 1px solid #ebedf0;
+  transform: translateX(-50%);
+}
+
+.detail-nav__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #323233;
+  cursor: pointer;
+}
+
+.detail-nav__tabs {
+  display: flex;
+  gap: 28px;
+  margin: 0 auto;
+}
+
+.detail-nav__tab {
+  position: relative;
+  padding: 0 2px;
+  height: 48px;
+  border: 0;
+  background: transparent;
+  color: #969799;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.detail-nav__tab.is-active {
+  color: #323233;
+  font-weight: 700;
+}
+
+.detail-nav__tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: #1677ff;
+  transform: translateX(-50%);
+}
+
+/* 正文顶部的编辑 / 删除 / 举报 */
+.post-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.comment-section__count {
+  font-size: 16px;
+  font-weight: 700;
+  color: #323233;
+}
+
+.comment-section__sort {
+  font-size: 13px;
+  color: #969799;
 }
 
 .page-loading {

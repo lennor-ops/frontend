@@ -99,7 +99,7 @@
             ref="listRef"
             v-model:loading="loading"
             :finished="finished"
-            :finished-text="posts.length ? '没有更多了' : ''"
+            :finished-text="posts.length ? '暂无更多内容' : ''"
             :immediate-check="false"
             @load="onLoad"
           >

@@ -24,7 +24,7 @@
             ref="listRef"
             v-model:loading="loading"
             :finished="finished"
-            :finished-text="list.length ? '没有更多消息了' : ''"
+            :finished-text="list.length ? '暂无更多内容' : ''"
             :immediate-check="false"
             @load="onLoad"
           >

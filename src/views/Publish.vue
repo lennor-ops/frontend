@@ -308,11 +308,16 @@ onMounted(loadTopics)
  * 发布页整页不滚：导航栏固定，只有表单区域滚动。
  * 整页跟着滚会让人觉得页面「在飘」，编辑器类页面都该这样。
  */
+/*
+ * 用 fixed + inset:0 把页面钉死在视口上，高度随设备自适应，
+ * 键盘弹出（Android adjustResize）时视口变小，这里自动跟着缩，
+ * 只有 .publish-form 内部滚动，导航栏和发布按钮永远不动。
+ */
 .publish-page {
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
   overflow: hidden;
   background: #f7f8fa;
 }

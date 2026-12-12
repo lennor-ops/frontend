@@ -101,12 +101,17 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onPostUpdated } from '@/utils/postBus'
 import { useRouter } from 'vue-router'
 import { postApi, topicApi, PAGE_SIZE } from '@/api'
 import { useUserStore } from '@/stores/user'
 import { firstChar } from '@/utils/format'
 import PostCard from '@/components/PostCard.vue'
+
+onBeforeUnmount(() => {
+  if (offPostUpdated) offPostUpdated()
+})
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
@@ -138,7 +143,7 @@ const showErrorEmpty = computed(() => loadError.value && posts.value.length === 
 const finishedText = computed(() => {
   if (!posts.value.length) return ''
   if (!isLoggedIn.value) return ''
-  return finished.value ? '没有更多了' : ''
+  return finished.value ? '暂无更多内容' : ''
 })
 
 /* ============================ 数据加载 ============================ */
@@ -293,7 +298,15 @@ function goMe() {
   router.push('/me')
 }
 
+let offPostUpdated = null
+
 onMounted(async () => {
+  // 详情页点赞/评论后，就地更新对应卡片，不重新拉列表
+  offPostUpdated = onPostUpdated((patch) => {
+    const target = posts.value.find((item) => String(item.id) === String(patch.id))
+    if (target) Object.assign(target, patch)
+  })
+
   // 首屏加载期间必须标记 loading：否则此时列表是空的，
   // van-list 任何一次 check 都会判定"触底"，从而误触发 onLoad
   loading.value = true

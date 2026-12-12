@@ -192,7 +192,7 @@
               加载更多评论
             </van-button>
           </div>
-          <div v-else class="comment-end">没有更多评论了</div>
+          <div v-else class="comment-end">暂无更多内容</div>
         </div>
       </section>
 
@@ -298,6 +298,7 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
+import { emitPostUpdated } from '@/utils/postBus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -906,6 +907,28 @@ function resetPage() {
   })
 }
 
+/** 点赞 / 收藏 / 评论数变化时通知列表页就地更新 */
+watch(
+  () => [
+    post.value && post.value.likeCount,
+    post.value && post.value.collectCount,
+    post.value && post.value.commentCount,
+    post.value && post.value.liked,
+    post.value && post.value.collected
+  ],
+  () => {
+    if (!post.value) return
+    emitPostUpdated({
+      id: post.value.id,
+      likeCount: post.value.likeCount,
+      collectCount: post.value.collectCount,
+      commentCount: post.value.commentCount,
+      liked: post.value.liked,
+      collected: post.value.collected
+    })
+  }
+)
+
 onMounted(() => {
   loadPost()
   window.addEventListener('scroll', onPageScroll, { passive: true })
@@ -920,7 +943,8 @@ onBeforeUnmount(() => {
 .post-detail-page {
   min-height: 100vh;
   padding-top: calc(48px + var(--safe-top));
-  padding-bottom: calc(92px + var(--safe-bottom));
+  /* 只让出底部栏高度（8+36+8+safe）+ 一点呼吸，拖到底不留大片空白 */
+  padding-bottom: calc(60px + var(--safe-bottom));
 }
 
 /* ============================ 顶部固定栏 ============================ */
@@ -1243,10 +1267,15 @@ onBeforeUnmount(() => {
 }
 
 .comment-section__head {
+  position: sticky;
+  top: calc(48px + var(--safe-top));
+  z-index: 60;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 4px;
+  margin-bottom: 0;
+  padding: 10px 0 8px;
+  background: #fff;
 }
 
 .comment-section__head h2 {

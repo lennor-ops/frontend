@@ -26,7 +26,11 @@
       <div v-if="comment.deleted" class="comment-item__deleted">
         {{ comment.deleted === 2 ? '该评论已被管理员屏蔽' : '该评论已删除' }}
       </div>
-      <div v-else class="comment-item__content">{{ comment.content || '' }}</div>
+      <div
+        v-else
+        class="comment-item__content"
+        @click="$emit('reply', comment)"
+      >{{ comment.content || '' }}</div>
 
       <!-- 操作区 -->
       <div v-if="!comment.deleted" class="comment-item__actions">

@@ -1,5 +1,9 @@
 <template>
-  <div class="post-detail-page">
+  <div
+    class="post-detail-page"
+    @touchstart.passive="onTouchStart"
+    @touchend.passive="onTouchEnd"
+  >
     <!-- 顶部固定栏：返回 + 正文/评论切换 + 分享 -->
     <header class="detail-nav">
       <button type="button" class="detail-nav__btn" @click="goBack">
@@ -11,7 +15,7 @@
           type="button"
           class="detail-nav__tab"
           :class="{ 'is-active': activeTab === 'body' }"
-          @click="activeTab = 'body'"
+          @click="scrollToBody"
         >
           正文
         </button>
@@ -19,7 +23,7 @@
           type="button"
           class="detail-nav__tab"
           :class="{ 'is-active': activeTab === 'comments' }"
-          @click="activeTab = 'comments'"
+          @click="scrollToComments"
         >
           评论
         </button>
@@ -45,7 +49,7 @@
 
     <template v-else>
       <!-- 正文 tab -->
-      <article v-show="activeTab === 'body'" class="post-article">
+      <article class="post-article">
         <!-- 作者本人的帖子：编辑 / 删除；别人的：举报 -->
         <div class="post-tools">
           <template v-if="post.isMine">
@@ -137,38 +141,8 @@
         </div>
       </article>
 
-      <!-- 操作栏 -->
-      <div class="post-action-bar">
-        <button
-          type="button"
-          class="post-action"
-          :class="{ 'is-active': post.liked }"
-          :disabled="likeLoading"
-          @click="toggleLike"
-        >
-          <van-icon :name="post.liked ? 'like' : 'like-o'" size="20" />
-          <span>{{ formatCount(post.likeCount) }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="post-action"
-          :class="{ 'is-collected': post.collected }"
-          :disabled="collectLoading"
-          @click="toggleCollect"
-        >
-          <van-icon :name="post.collected ? 'star' : 'star-o'" size="20" />
-          <span>{{ post.collected ? '已收藏' : '收藏' }}</span>
-        </button>
-
-        <button type="button" class="post-action" @click="scrollToComments">
-          <van-icon name="comment-o" size="20" />
-          <span>{{ formatCount(post.commentCount) }}</span>
-        </button>
-      </div>
-
       <!-- 评论 tab -->
-      <section v-show="activeTab === 'comments'" class="comment-section">
+      <section class="comment-section">
         <div class="comment-section__head">
           <span class="comment-section__count">评论 {{ formatCount(post.commentCount) }}</span>
           <span class="comment-section__sort">热门</span>
@@ -224,16 +198,9 @@
 
       <!-- 底部互动栏：左侧回复入口，右侧点赞 / 收藏 / 评论数 -->
       <div class="fixed-bottom-bar comment-bar safe-bottom">
-        <div v-if="replyTarget" class="comment-bar__reply">
-          <span class="ellipsis">回复 @{{ replyTarget.nickname }}</span>
-          <button type="button" class="comment-bar__cancel" @click="cancelReply">
-            <van-icon name="cross" />
-          </button>
-        </div>
-
         <div class="comment-bar__row">
           <button type="button" class="comment-bar__trigger" @click="openCommentPanel">
-            {{ replyTarget ? '回复 @' + replyTarget.nickname : '来说点什么吧！' }}
+            来说点什么吧！
           </button>
 
           <div class="comment-bar__actions">
@@ -331,7 +298,7 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   showConfirmDialog,
@@ -384,8 +351,37 @@ const commentText = ref('')
 const sendingComment = ref(false)
 /** 当前回复目标：{ rootId, parentId, replyToUserId, nickname } */
 const replyTarget = ref(null)
-/** 正文 / 评论 两个 tab */
+/** 当前高亮的 tab（由滚动位置决定） */
 const activeTab = ref('body')
+
+/** 左右滑动切换正文 / 评论 */
+let touchStartX = 0
+let touchStartY = 0
+
+function onTouchStart(event) {
+  const touch = event.touches && event.touches[0]
+  if (!touch) return
+  touchStartX = touch.clientX
+  touchStartY = touch.clientY
+}
+
+function onTouchEnd(event) {
+  const touch = event.changedTouches && event.changedTouches[0]
+  if (!touch) return
+  const dx = touch.clientX - touchStartX
+  const dy = touch.clientY - touchStartY
+  // 横向位移足够大、且明显大于纵向，才算左右滑
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.2) return
+  if (dx < 0) scrollToComments()
+  else scrollToBody()
+}
+
+/** 滚动时根据评论区的位置切换 tab 高亮 */
+function onPageScroll() {
+  const el = document.querySelector('.comment-section')
+  if (!el) return
+  activeTab.value = el.getBoundingClientRect().top <= 80 ? 'comments' : 'body'
+}
 /** 评论 / 回复弹层是否可见 */
 const showCommentPanel = ref(false)
 
@@ -751,7 +747,11 @@ function cancelReply() {
 }
 
 function scrollToComments() {
-  activeTab.value = 'comments'
+  const el = document.querySelector('.comment-section')
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function scrollToBody() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
@@ -906,7 +906,14 @@ function resetPage() {
   })
 }
 
-onMounted(loadPost)
+onMounted(() => {
+  loadPost()
+  window.addEventListener('scroll', onPageScroll, { passive: true })
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onPageScroll)
+})
 </script>
 
 <style scoped>
@@ -989,6 +996,10 @@ onMounted(loadPost)
   justify-content: flex-end;
   gap: 12px;
   margin-bottom: 4px;
+}
+
+.comment-section {
+  scroll-margin-top: calc(48px + var(--safe-top));
 }
 
 .comment-section__count {
@@ -1264,7 +1275,7 @@ onMounted(loadPost)
 /* ============================ 底部输入栏 ============================ */
 
 .comment-bar {
-  padding: 8px 12px;
+  padding: 8px 12px calc(8px + var(--safe-bottom));
 }
 
 .comment-bar__reply {

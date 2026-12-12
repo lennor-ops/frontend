@@ -189,7 +189,9 @@ body {
 .fixed-bottom-bar {
   position: fixed;
   left: 50%;
-  bottom: var(--safe-bottom);
+  /* 贴住屏幕底部，用 padding-bottom 让出虚拟键/手势条，
+     这样底栏背景会盖住安全区，不会漏出后面的内容 */
+  bottom: 0;
   transform: translateX(-50%);
   width: 100%;
   max-width: var(--heimu-page-width);

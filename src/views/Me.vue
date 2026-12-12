@@ -8,6 +8,8 @@
       </div>
     </header>
 
+    <!-- 滚动区：固定高度容器，滚动条只在这里出现（header 下、TabBar 上） -->
+    <div ref="scrollRef" class="me-scroll">
     <!-- 资料卡 -->
     <section class="me-profile">
       <div class="me-profile__main">
@@ -72,6 +74,8 @@
     <van-tabs
       v-model:active="activeTab"
       class="me-tabs"
+      sticky
+      :offset-top="0"
       @change="onTabChange"
     >
       <van-tab title="我的帖子" />
@@ -128,6 +132,7 @@
         </template>
       </div>
     </van-pull-refresh>
+    </div>
 
     <!-- 编辑资料弹层 -->
     <van-popup v-model:show="showEdit" position="bottom" round>
@@ -179,13 +184,24 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { adminApi, authApi, userApi, PAGE_SIZE } from '@/api'
 import { useUserStore } from '@/stores/user'
 import { firstChar, formatCount } from '@/utils/format'
 import { onPostUpdated } from '@/utils/postBus'
+import { onTabRetap } from '@/utils/tabBus'
 import PostCard from '@/components/PostCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -211,12 +227,17 @@ const initialLoading = ref(false)
 const error = ref(false)
 const nextCursor = ref('')
 const listRef = ref(null)
+/** 列表滚动容器（容器滚动，滚动条才不会贯穿整屏） */
+const scrollRef = ref(null)
 
 /** 请求序号：切换 Tab / 下拉刷新时丢弃过期响应 */
 let fetchSeq = 0
 
 /** 帖子计数变更的退订函数（详情页点赞/评论后回写卡片） */
 let offPostUpdated = null
+let offTabRetap = null
+/** 容器滚动位置（keep-alive 移出 DOM 时 scrollTop 会归零） */
+let savedScrollTop = 0
 
 const editForm = reactive({
   nickname: '',
@@ -441,6 +462,36 @@ function retry() {
   fetchList(true)
 }
 
+/**
+ * 重新加载第一页，只保留一页数据（20 条）。
+ * 保持当前 Tab 不变——用户的意思是「刷新」，不是「回到我的帖子」。
+ */
+async function reloadFirstPage() {
+  posts.value = []
+  nextCursor.value = ''
+  finished.value = false
+  error.value = false
+  initialLoading.value = true
+  loading.value = true
+  await fetchList(true)
+  await nextTick()
+  listRef.value?.check?.()
+}
+
+/**
+ * keep-alive 把 DOM 移出再插回时容器的 scrollTop 会归零，
+ * 路由的 scrollBehavior 只管 window，所以这里自己存。
+ */
+onDeactivated(() => {
+  savedScrollTop = scrollRef.value ? scrollRef.value.scrollTop : 0
+})
+
+onActivated(() => {
+  nextTick(() => {
+    if (scrollRef.value) scrollRef.value.scrollTop = savedScrollTop
+  })
+})
+
 function onTabChange() {
   posts.value = []
   nextCursor.value = ''
@@ -486,6 +537,13 @@ onMounted(() => {
     if (target) Object.assign(target, patch)
   })
 
+  // 再点一次「我的」Tab：回到顶部并重载当前 Tab 的第一页
+  offTabRetap = onTabRetap(({ path }) => {
+    if (path !== '/me') return
+    if (scrollRef.value) scrollRef.value.scrollTop = 0
+    reloadFirstPage()
+  })
+
   if (!userStore.isLoggedIn) return
 
   loading.value = true
@@ -496,6 +554,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (offPostUpdated) offPostUpdated()
+  if (offTabRetap) offTabRetap()
 })
 
 /**
@@ -536,13 +595,57 @@ watch(
 
 <style scoped>
 .me-page {
-  min-height: 100vh;
-  padding-bottom: 20px;
+  /**
+   * 固定高度 + 容器内滚动：滚动条只出现在 header 下、TabBar 上，
+   * 不再像 window 滚动那样贯穿整屏。
+   * 用 left/right + margin auto 居中而不是 transform，
+   * 避免 transform 成为 fixed 弹层（编辑资料）的包含块。
+   */
+  position: fixed;
+  top: 0;
+  bottom: calc(50px + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: var(--heimu-page-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--heimu-bg);
 }
 
+.me-scroll {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.me-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.me-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+}
+
+.me-scroll::-webkit-scrollbar-thumb:active {
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.me-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+
 .me-header {
-  position: sticky;
-  top: 0;
+  /* header 现在在滚动容器外面，不需要 sticky */
+  position: relative;
+  flex: none;
   z-index: 100;
   display: flex;
   align-items: center;

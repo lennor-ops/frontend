@@ -6,6 +6,8 @@
       </div>
     </header>
 
+    <!-- 滚动区：固定高度容器，滚动条只在这里出现（header 下、TabBar 上） -->
+    <div ref="scrollRef" class="notify-scroll">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
       <div class="notify-body">
         <EmptyState
@@ -75,17 +77,29 @@
         </template>
       </div>
     </van-pull-refresh>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue'
 import { useRouter } from 'vue-router'
 import { notificationApi, PAGE_SIZE } from '@/api'
 import { firstChar, formatTime } from '@/utils/format'
 import { useNotificationStore } from '@/stores/notification'
 import { useUserStore } from '@/stores/user'
+import { onTabRetap } from '@/utils/tabBus'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
@@ -100,6 +114,8 @@ const initialLoading = ref(false)
 const error = ref(false)
 const nextCursor = ref('')
 const listRef = ref(null)
+/** 列表滚动容器（容器滚动，滚动条才不会贯穿整屏） */
+const scrollRef = ref(null)
 
 const brokenAvatars = reactive({})
 
@@ -107,6 +123,9 @@ const brokenAvatars = reactive({})
 let fetchSeq = 0
 /** 本次进入页面是否已经标记过已读 */
 let readMarked = false
+let offTabRetap = null
+/** 容器滚动位置（keep-alive 移出 DOM 时 scrollTop 会归零） */
+let savedScrollTop = 0
 
 const showEmpty = computed(
   () => !initialLoading.value && !error.value && list.value.length === 0 && finished.value
@@ -283,6 +302,47 @@ function openNotification(item) {
 onMounted(() => {
   loading.value = true
   fetchList(true)
+
+  // 再点一次「消息」Tab：回到顶部并重载第一页
+  offTabRetap = onTabRetap(({ path }) => {
+    if (path !== '/notifications') return
+    if (scrollRef.value) scrollRef.value.scrollTop = 0
+    reloadFirstPage()
+  })
+})
+
+onBeforeUnmount(() => {
+  if (offTabRetap) offTabRetap()
+})
+
+/**
+ * 重新加载第一页，只保留一页数据（20 条）。
+ */
+async function reloadFirstPage() {
+  list.value = []
+  nextCursor.value = ''
+  finished.value = false
+  error.value = false
+  readMarked = false
+  initialLoading.value = true
+  loading.value = true
+  await fetchList(true)
+  await nextTick()
+  listRef.value?.check?.()
+}
+
+/**
+ * keep-alive 把 DOM 移出再插回时容器的 scrollTop 会归零，
+ * 路由的 scrollBehavior 只管 window，所以这里自己存。
+ */
+onDeactivated(() => {
+  savedScrollTop = scrollRef.value ? scrollRef.value.scrollTop : 0
+})
+
+onActivated(() => {
+  nextTick(() => {
+    if (scrollRef.value) scrollRef.value.scrollTop = savedScrollTop
+  })
 })
 
 /**
@@ -319,12 +379,51 @@ watch(
 
 <style scoped>
 .notifications-page {
-  min-height: 100vh;
+  /** 固定高度 + 容器内滚动：滚动条只在 header 下、TabBar 上 */
+  position: fixed;
+  top: 0;
+  bottom: calc(50px + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: var(--heimu-page-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--heimu-bg);
 }
 
+.notify-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.notify-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.notify-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+}
+
+.notify-scroll::-webkit-scrollbar-thumb:active {
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.notify-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+
 .notify-header {
-  position: sticky;
-  top: 0;
+  /* header 现在在滚动容器外面，不需要 sticky */
+  position: relative;
+  flex: none;
   z-index: 100;
   display: flex;
   align-items: center;
@@ -361,7 +460,8 @@ watch(
 }
 
 .notify-body {
-  min-height: calc(100vh - 90px);
+  /* 撑满滚动容器，空白处也能下拉刷新 */
+  min-height: 100%;
   padding: 10px 12px;
 }
 

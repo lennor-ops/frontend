@@ -100,6 +100,13 @@ onMounted(() => {
   --heimu-text-secondary: #969799;
   --heimu-primary: #1989fa;
   --heimu-border: #ebedf0;
+
+  /* 小黑盒风格的字色层级 */
+  --hm-text: #1a1a1a;
+  --hm-text-2: #666666;
+  --hm-text-3: #999999;
+  --hm-text-4: #bbbbbb;
+  --hm-line: #f0f1f2;
   --heimu-page-width: 750px;
 
   /* Capacitor 注入的安全区变量优先，浏览器里退回 env() */
@@ -117,8 +124,8 @@ body {
   padding: 0;
   background: #e9ebee;
   color: var(--heimu-text);
-  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans CJK SC',
+    'Source Han Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;

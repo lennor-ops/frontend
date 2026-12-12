@@ -1478,4 +1478,29 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* 小黑盒风格：标题更大更黑、正文行距更松 */
+.post-title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--hm-text);
+}
+
+.post-content {
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--hm-text);
+}
+
+.post-author__name {
+  color: var(--hm-text);
+}
+
+.post-author__time {
+  color: var(--hm-text-3);
+}
+
+.post-meta {
+  color: var(--hm-text-3);
+}
 </style>

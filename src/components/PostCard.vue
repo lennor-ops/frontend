@@ -206,4 +206,51 @@ function goDetail() {
 .post-card__stat .van-icon {
   font-size: 15px;
 }
+/* 小黑盒风格：更大的标题、更轻的辅助信息 */
+.post-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+
+.post-card__avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.post-card__author {
+  max-width: 120px;
+  font-size: 13px;
+  color: var(--hm-text-3);
+}
+
+.post-card__time {
+  color: var(--hm-text-4);
+}
+
+.post-card__title {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--hm-text);
+}
+
+.post-card__summary {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--hm-text-2);
+}
+
+.post-card__cover {
+  width: 96px;
+  height: 96px;
+  border-radius: 10px;
+}
+
+.post-card__foot {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--hm-text-3);
+}
 </style>

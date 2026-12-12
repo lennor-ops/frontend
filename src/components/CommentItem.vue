@@ -300,4 +300,24 @@ const isMine = computed(() => {
   color: #969799;
   cursor: default;
 }
+/* 小黑盒风格：昵称更轻、正文更大 */
+.comment-item__name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--hm-text-3);
+}
+
+.comment-item__content {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--hm-text);
+}
+
+.comment-item__time {
+  color: var(--hm-text-4);
+}
+
+.comment-action {
+  color: var(--hm-text-3);
+}
 </style>

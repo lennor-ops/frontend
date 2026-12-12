@@ -245,13 +245,8 @@ async function fetchList(reset = false) {
       message: (e && e.message) || '',
       total: posts.value.length
     })
-    /**
-     * 首屏失败：列表是空的，标记 finished 避免 van-list 空转，页面会显示错误页；
-     * 分页失败：绝不能置 finished——否则一次网络抖动就会把「还有数据」变成
-     * 「暂无更多内容」，而且 onLoad 第一行的 finished 判断会让它永远不再加载。
-     * 这里保留可重试状态，由页面底部的「加载失败 + 重试」兜底。
-     */
-    finished.value = isFirstPage
+    // 停止 van-list 自动重试，等用户点击重试
+    finished.value = true
   } finally {
     if (seq === fetchSeq) {
       loading.value = false
@@ -276,12 +271,6 @@ async function onLoad() {
   // console.log('onLoad', { posts: posts.value.length, finished: finished.value, loadingMore })
   if (finished.value) {
     clientLog('onload.skip', { reason: 'finished', total: posts.value.length })
-    loading.value = false
-    return
-  }
-  // 上一次分页失败：停下来等用户点「重试」，不要自动重试刷屏
-  if (loadError.value) {
-    clientLog('onload.skip', { reason: 'loadError', total: posts.value.length })
     loading.value = false
     return
   }

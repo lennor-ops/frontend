@@ -104,6 +104,9 @@ onMounted(loadTopics)
 }
 
 .page-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
   padding: calc(18px + var(--safe-top)) 16px 14px;
   background: #fff;
 }

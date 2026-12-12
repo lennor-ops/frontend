@@ -207,7 +207,7 @@
         </div>
       </section>
 
-      <!-- 底部评论输入栏 -->
+      <!-- 底部互动栏：左侧回复入口，右侧点赞 / 收藏 / 评论数 -->
       <div class="fixed-bottom-bar comment-bar safe-bottom">
         <div v-if="replyTarget" class="comment-bar__reply">
           <span class="ellipsis">回复 @{{ replyTarget.nickname }}</span>
@@ -217,16 +217,75 @@
         </div>
 
         <div class="comment-bar__row">
-          <template v-if="isLoggedIn">
-            <van-field
-              v-model="commentText"
-              class="comment-bar__field"
-              type="textarea"
-              rows="1"
-              autosize
-              maxlength="500"
-              placeholder="说点什么，友善交流..."
-            />
+          <button type="button" class="comment-bar__trigger" @click="openCommentPanel">
+            {{ replyTarget ? '回复 @' + replyTarget.nickname : '来说点什么吧！' }}
+          </button>
+
+          <div class="comment-bar__actions">
+            <button
+              type="button"
+              class="comment-bar__action"
+              :class="{ 'is-active': post.liked }"
+              :disabled="likeLoading"
+              @click="toggleLike"
+            >
+              <van-icon :name="post.liked ? 'like' : 'like-o'" size="18" />
+              <span>{{ formatCount(post.likeCount) }}</span>
+            </button>
+            <button
+              type="button"
+              class="comment-bar__action"
+              :class="{ 'is-active': post.collected }"
+              :disabled="collectLoading"
+              @click="toggleCollect"
+            >
+              <van-icon :name="post.collected ? 'star' : 'star-o'" size="18" />
+              <span>{{ post.collected ? '已收藏' : '收藏' }}</span>
+            </button>
+            <button type="button" class="comment-bar__action" @click="scrollToComments">
+              <van-icon name="comment-o" size="18" />
+              <span>{{ formatCount(post.commentCount) }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 评论 / 回复弹层（底部弹出，输入框聚焦时键盘会上推） -->
+      <van-popup
+        v-model:show="showCommentPanel"
+        position="bottom"
+        round
+        teleport="body"
+        class="comment-popup"
+      >
+        <div class="comment-panel">
+          <div class="comment-panel__head">
+            <span>{{ replyTarget ? '回复 @' + replyTarget.nickname : '写评论' }}</span>
+            <button type="button" class="comment-panel__close" @click="showCommentPanel = false">
+              <van-icon name="cross" />
+            </button>
+          </div>
+
+          <van-field
+            v-model="commentText"
+            class="comment-panel__field"
+            type="textarea"
+            rows="3"
+            autosize
+            maxlength="500"
+            show-word-limit
+            placeholder="友善交流，理性发言..."
+          />
+
+          <div class="comment-panel__foot">
+            <button
+              v-if="replyTarget"
+              type="button"
+              class="comment-panel__cancel"
+              @click="cancelReply"
+            >
+              取消回复
+            </button>
             <van-button
               size="small"
               round
@@ -237,12 +296,9 @@
             >
               发送
             </van-button>
-          </template>
-          <button v-else type="button" class="comment-bar__login" @click="goLogin">
-            登录后参与评论
-          </button>
+          </div>
         </div>
-      </div>
+      </van-popup>
     </template>
 
     <!-- 举报原因选择 -->
@@ -313,6 +369,13 @@ const commentText = ref('')
 const sendingComment = ref(false)
 /** 当前回复目标：{ rootId, parentId, replyToUserId, nickname } */
 const replyTarget = ref(null)
+/** 评论 / 回复弹层是否可见 */
+const showCommentPanel = ref(false)
+
+function openCommentPanel() {
+  if (!requireLogin()) return
+  showCommentPanel.value = true
+}
 
 const showReportSheet = ref(false)
 const reportActions = [
@@ -663,6 +726,7 @@ function startReply(comment) {
     replyToUserId: comment.authorId,
     nickname: comment.authorNickname
   }
+  showCommentPanel.value = true
 }
 
 function cancelReply() {
@@ -717,6 +781,7 @@ async function sendComment() {
 
     commentText.value = ''
     replyTarget.value = null
+    showCommentPanel.value = false
     showToast('评论成功')
   } catch (e) {
     // 错误已由拦截器提示
@@ -1109,8 +1174,53 @@ onMounted(loadPost)
 
 .comment-bar__row {
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 左侧「来说点什么吧」入口 */
+.comment-bar__trigger {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: #f2f3f5;
+  color: #969799;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 右侧点赞 / 收藏 / 评论数 */
+.comment-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.comment-bar__action {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #323233;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.comment-bar__action.is-active {
+  color: #1989fa;
+}
+
+.comment-bar__action:disabled {
+  opacity: 0.6;
 }
 
 .comment-bar__field {
@@ -1138,4 +1248,56 @@ onMounted(loadPost)
   text-align: left;
   cursor: pointer;
 }
+/* ============================ 评论弹层 ============================ */
+
+.comment-panel {
+  padding: 14px 16px calc(14px + var(--safe-bottom));
+}
+
+.comment-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #323233;
+}
+
+.comment-panel__close {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: #969799;
+  cursor: pointer;
+}
+
+.comment-panel__field {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f7f8fa;
+}
+
+.comment-panel__field :deep(.van-field__control) {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.comment-panel__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.comment-panel__cancel {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #969799;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 </style>

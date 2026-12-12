@@ -304,14 +304,30 @@ onMounted(loadTopics)
 </script>
 
 <style scoped>
+/**
+ * 发布页整页不滚：导航栏固定，只有表单区域滚动。
+ * 整页跟着滚会让人觉得页面「在飘」，编辑器类页面都该这样。
+ */
 .publish-page {
-  min-height: 100vh;
-  padding-bottom: calc(32px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: #f7f8fa;
 }
 
 .publish-form {
-  padding-top: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 0 calc(32px + var(--safe-bottom));
+}
+
+/* 导航栏的占位块别被 flex 压缩 */
+.publish-page :deep(.van-nav-bar__placeholder) {
+  flex: none;
 }
 
 .publish-group {

@@ -79,10 +79,11 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { postApi } from '@/api'
+import { onPostUpdated } from '@/utils/postBus'
 import PostCard from '@/components/PostCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -112,6 +113,9 @@ const history = ref([])
 let fetchSeq = 0
 /** van-list 的并发锁：它会在 emit('load') 前就把 loading 设成 true */
 let loadingMore = false
+
+/** 帖子计数变更的退订函数（详情页点赞/评论后回写卡片） */
+let offPostUpdated = null
 
 const showEmpty = computed(
   () => !initialLoading.value && !error.value && posts.value.length === 0 && finished.value
@@ -252,7 +256,18 @@ function goBack() {
   else router.replace('/')
 }
 
-onMounted(loadHistory)
+onMounted(() => {
+  loadHistory()
+  // 详情页点赞 / 收藏 / 评论后，就地更新结果卡片，不重新搜索
+  offPostUpdated = onPostUpdated((patch) => {
+    const target = posts.value.find((item) => String(item.id) === String(patch.id))
+    if (target) Object.assign(target, patch)
+  })
+})
+
+onBeforeUnmount(() => {
+  if (offPostUpdated) offPostUpdated()
+})
 </script>
 
 <style scoped>

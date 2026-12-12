@@ -145,7 +145,24 @@
       <section class="comment-section">
         <div class="comment-section__head">
           <span class="comment-section__count">评论 {{ formatCount(post.commentCount) }}</span>
-          <span class="comment-section__sort">热门</span>
+          <div class="comment-section__sort">
+            <button
+              type="button"
+              class="comment-sort__item"
+              :class="{ 'is-active': commentSort === 'hot' }"
+              @click="changeCommentSort('hot')"
+            >
+              热门
+            </button>
+            <button
+              type="button"
+              class="comment-sort__item"
+              :class="{ 'is-active': commentSort === 'new' }"
+              @click="changeCommentSort('new')"
+            >
+              最新
+            </button>
+          </div>
         </div>
 
         <EmptyState
@@ -260,6 +277,19 @@
             placeholder="友善交流，理性发言..."
           />
 
+          <!-- 表情快捷条：点一下插到光标处，不打断输入 -->
+          <div class="comment-panel__emoji">
+            <button
+              v-for="emoji in EMOJI_LIST"
+              :key="emoji"
+              type="button"
+              class="comment-emoji"
+              @click="insertEmoji(emoji)"
+            >
+              {{ emoji }}
+            </button>
+          </div>
+
           <div class="comment-panel__foot">
             <button
               v-if="replyTarget"
@@ -300,7 +330,7 @@
 <script setup>
 import { assetUrl } from '@/utils/asset'
 import { emitPostUpdated } from '@/utils/postBus'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   showConfirmDialog,
@@ -333,6 +363,8 @@ const followLoading = ref(false)
 
 const comments = ref([])
 const commentCursor = ref('')
+/** 评论排序：hot = 点赞数倒序，new = 时间倒序。两种排序的游标不通用，切换必须重置 */
+const commentSort = ref('hot')
 const commentHasMore = ref(false)
 const commentLoading = ref(false)
 const commentInitialLoading = ref(false)
@@ -387,6 +419,36 @@ function onPageScroll() {
 /** 评论 / 回复弹层是否可见 */
 const showCommentPanel = ref(false)
 const commentFieldRef = ref(null)
+
+/** 评论快捷表情：小黑盒式的一行 emoji */
+const EMOJI_LIST = [
+  '😀', '😂', '🤣', '😊', '😍', '🤔', '😅', '😭',
+  '😡', '👍', '👎', '🙏', '🎮', '🔥', '❤️', '👏'
+]
+
+/**
+ * 把表情插到输入框光标处，而不是直接拼到末尾。
+ * van-field 的 ref 拿到的是组件实例，原生 textarea 要从 $el 里找。
+ */
+function insertEmoji(emoji) {
+  const current = commentText.value || ''
+  const textarea = commentFieldRef.value && commentFieldRef.value.$el
+    ? commentFieldRef.value.$el.querySelector('textarea')
+    : null
+  const start = textarea && typeof textarea.selectionStart === 'number'
+    ? textarea.selectionStart
+    : current.length
+  const end = textarea && typeof textarea.selectionEnd === 'number'
+    ? textarea.selectionEnd
+    : current.length
+  commentText.value = current.slice(0, start) + emoji + current.slice(end)
+  nextTick(() => {
+    if (!textarea) return
+    const pos = start + emoji.length
+    textarea.focus()
+    textarea.setSelectionRange(pos, pos)
+  })
+}
 
 /**
  * 面板打开后自动聚焦输入框，让键盘直接弹出。
@@ -654,7 +716,8 @@ async function loadComments(reset = false) {
   try {
     const data = await commentApi.getComments(post.value.id, {
       cursor: reset ? '' : commentCursor.value,
-      size: 20
+      size: 20,
+      sort: commentSort.value
     })
     const items = data && Array.isArray(data.items) ? data.items : []
     comments.value = reset || firstPage ? items : comments.value.concat(items)
@@ -676,6 +739,22 @@ function loadMoreComments() {
 }
 
 function retryComments() {
+  loadComments(true)
+}
+
+/**
+ * 切换评论排序。
+ *
+ * 必须清空列表并丢弃游标：热门排序的游标是 (like_count, id)，
+ * 时间排序是 (created_at, id)。拿旧游标去请求新排序会错位，甚至整页被跳过。
+ */
+function changeCommentSort(sort) {
+  if (commentSort.value === sort) return
+  commentSort.value = sort
+  comments.value = []
+  commentCursor.value = ''
+  commentHasMore.value = false
+  commentError.value = false
   loadComments(true)
 }
 
@@ -1050,8 +1129,24 @@ onBeforeUnmount(() => {
 }
 
 .comment-section__sort {
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.comment-sort__item {
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: #969799;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.comment-sort__item.is-active {
+  color: #1989fa;
+  font-weight: 600;
 }
 
 .page-loading {
@@ -1459,6 +1554,30 @@ onBeforeUnmount(() => {
 .comment-panel__field :deep(.van-field__control) {
   font-size: 14px;
   line-height: 1.6;
+}
+
+/* 表情快捷条 */
+.comment-panel__emoji {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.comment-emoji {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #f7f8fa;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.comment-emoji:active {
+  background: #ebedf0;
 }
 
 .comment-panel__foot {

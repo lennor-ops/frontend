@@ -179,12 +179,13 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { adminApi, authApi, userApi, PAGE_SIZE } from '@/api'
 import { useUserStore } from '@/stores/user'
 import { firstChar, formatCount } from '@/utils/format'
+import { onPostUpdated } from '@/utils/postBus'
 import PostCard from '@/components/PostCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -213,6 +214,9 @@ const listRef = ref(null)
 
 /** 请求序号：切换 Tab / 下拉刷新时丢弃过期响应 */
 let fetchSeq = 0
+
+/** 帖子计数变更的退订函数（详情页点赞/评论后回写卡片） */
+let offPostUpdated = null
 
 const editForm = reactive({
   nickname: '',
@@ -476,12 +480,22 @@ async function confirmLogout() {
 }
 
 onMounted(() => {
+  // 详情页点赞 / 收藏 / 评论后，就地更新对应卡片，不重新拉列表
+  offPostUpdated = onPostUpdated((patch) => {
+    const target = posts.value.find((item) => String(item.id) === String(patch.id))
+    if (target) Object.assign(target, patch)
+  })
+
   if (!userStore.isLoggedIn) return
 
   loading.value = true
   loadProfile()
   fetchList(true)
   probeAdmin()
+})
+
+onBeforeUnmount(() => {
+  if (offPostUpdated) offPostUpdated()
 })
 </script>
 

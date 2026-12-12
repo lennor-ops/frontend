@@ -89,13 +89,23 @@ const routes = [
   }
 ]
 
+/** 各页面最后停留的滚动位置：TabBar 切走再切回时恢复 */
+const scrollPositions = new Map()
+
 const router = createRouter({
   // Capacitor 的 WebView 没有服务端路由兜底，
   // hash 模式在冷启动 / 深链 / 刷新时都能落回 index.html
   history: createWebHashHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
+    // 浏览器前进 / 后退：用原生记录的位置
     if (savedPosition) return savedPosition
+    // 同一页面内切换（例如只变 query）：不要动滚动
+    if (to.path === from.path) return false
+    // TabBar 页面切走再切回：恢复到离开时的位置
+    const saved = scrollPositions.get(to.fullPath)
+    if (saved !== undefined) return { top: saved }
+    // 其余情况（进入新页面）：从顶部开始
     return { top: 0 }
   }
 })
@@ -104,8 +114,17 @@ const router = createRouter({
  * 登录守卫
  * 未登录访问需要登录的页面时，带上 redirect 参数跳转登录页
  */
-router.beforeEach((to) => {
+router.beforeEach((to, from) => {
   const userStore = useUserStore()
+
+  /**
+   * 记录离开 TabBar 页面时的滚动位置。
+   * 必须在这里读 window.scrollY：scrollBehavior 在导航完成之后才执行，
+   * 那时旧页面的滚动位置已经被覆盖了。
+   */
+  if (from.meta && from.meta.tabbar && from.fullPath) {
+    scrollPositions.set(from.fullPath, window.scrollY || 0)
+  }
 
   if (to.meta.requiresAuth && !userStore.isLoggedIn) {
     return {
@@ -122,31 +141,9 @@ router.beforeEach((to) => {
   return true
 })
 
-const routeTrace = []
-router.afterEach((to, from) => {
+router.afterEach((to) => {
   const baseTitle = '黑盒游戏社区'
   document.title = to.meta.title ? `${to.meta.title} · ${baseTitle}` : baseTitle
-
-    const state = window.history.state
-
-  routeTrace.push({
-    time: new Date().toLocaleTimeString(),
-    from: from.fullPath,
-    to: to.fullPath,
-    back: state?.back,
-    current: state?.current,
-    forward: state?.forward,
-    position: state?.position,
-    replaced: state?.replaced
-  })
-
-  console.group('路由变化')
-  console.log('来源路由:', from.fullPath)
-  console.log('目标路由:', to.fullPath)
-  console.log('当前浏览器历史状态:', state)
-  console.log('浏览器历史记录总数:', window.history.length)
-  console.table(routeTrace)
-  console.groupEnd()
 })
 
 export default router

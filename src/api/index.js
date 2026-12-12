@@ -143,9 +143,18 @@ export const postApi = {
 /* ============================ 评论 ============================ */
 
 export const commentApi = {
-  /** 帖子的顶级评论 */
+  /**
+   * 帖子的顶级评论
+   *
+   * @param {object} params
+   * @param {string} [params.sort] hot = 按点赞数倒序，其它（默认）按时间倒序。
+   *   切换排序必须从第一页开始：两种排序的游标互不通用。
+   */
   getComments(postId, params = {}) {
-    return request.get(`/posts/${postId}/comments`, { params: pageParams(params) })
+    const { sort, ...rest } = params
+    return request.get(`/posts/${postId}/comments`, {
+      params: { ...pageParams(rest), ...(sort ? { sort } : {}) }
+    })
   },
   /** 某条评论下的回复（楼中楼） */
   getReplies(commentId, params = {}) {

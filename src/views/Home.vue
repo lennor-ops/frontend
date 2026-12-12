@@ -101,7 +101,7 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onPostUpdated } from '@/utils/postBus'
 import { useRouter } from 'vue-router'
 import { postApi, topicApi, PAGE_SIZE } from '@/api'
@@ -300,6 +300,30 @@ function goMe() {
 
 let offPostUpdated = null
 
+/**
+ * 登录态切换时首页的数据源会变：
+ * 未登录走「热门」，登录后走「关注流」。
+ *
+ * 之前没有监听这个变化，而首页又被 keep-alive 缓存，导致：
+ * 1. 登录后列表还是游客的热门数据；
+ * 2. finished 仍停留在未登录时置的 true，触底直接 return，
+ *    于是「明明还有内容却显示暂无更多」。
+ *
+ * 所以这里要清空列表、重置分页、回到顶部并重新拉第一页。
+ */
+watch(
+  () => userStore.isLoggedIn,
+  () => {
+    posts.value = []
+    nextCursor.value = ''
+    finished.value = false
+    loading.value = true
+    initialLoading.value = true
+    window.scrollTo({ top: 0 })
+    fetchList(true)
+  }
+)
+
 onMounted(async () => {
   // 详情页点赞/评论后，就地更新对应卡片，不重新拉列表
   offPostUpdated = onPostUpdated((patch) => {
@@ -319,7 +343,8 @@ onMounted(async () => {
 
 <style scoped>
 .home-page {
-  min-height: 100vh;
+  /* TabBar 是 fixed + placeholder(50px + 安全区)，这里减掉，页面正好一屏 */
+  min-height: calc(100vh - 50px - var(--safe-bottom));
   padding-bottom: 8px;
 }
 

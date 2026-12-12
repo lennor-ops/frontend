@@ -9,7 +9,7 @@
     </header>
 
     <!-- 滚动区：固定高度容器，滚动条只在这里出现（header 下、TabBar 上） -->
-    <div ref="scrollRef" class="me-scroll">
+    <div ref="scrollRef" class="me-scroll" @scroll.passive="rememberScroll">
     <!-- 资料卡 -->
     <section class="me-profile">
       <div class="me-profile__main">
@@ -189,7 +189,6 @@ import {
   nextTick,
   onActivated,
   onBeforeUnmount,
-  onDeactivated,
   onMounted,
   reactive,
   ref,
@@ -478,13 +477,10 @@ async function reloadFirstPage() {
   listRef.value?.check?.()
 }
 
-/**
- * keep-alive 把 DOM 移出再插回时容器的 scrollTop 会归零，
- * 路由的 scrollBehavior 只管 window，所以这里自己存。
- */
-onDeactivated(() => {
-  savedScrollTop = scrollRef.value ? scrollRef.value.scrollTop : 0
-})
+/** 滚动时实时记录位置（onDeactivated 里读已经是 0，见 Home.vue 的说明） */
+function rememberScroll() {
+  if (scrollRef.value) savedScrollTop = scrollRef.value.scrollTop
+}
 
 onActivated(() => {
   nextTick(() => {

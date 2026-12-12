@@ -41,7 +41,7 @@
     </div>
 
     <!-- 列表滚动区：固定高度容器，滚动条只在这里出现（header 下方、TabBar 上方） -->
-    <div ref="scrollRef" class="home-scroll">
+    <div ref="scrollRef" class="home-scroll" @scroll.passive="rememberScroll">
     <van-pull-refresh v-model="refreshing" class="home-refresh" @refresh="onRefresh">
       <div class="home-body">
         <!-- 加载失败（列表为空） -->
@@ -109,7 +109,6 @@ import {
   nextTick,
   onActivated,
   onBeforeUnmount,
-  onDeactivated,
   onMounted,
   ref,
   watch
@@ -321,12 +320,18 @@ async function reloadFirstPage() {
 }
 
 /**
- * keep-alive 把 DOM 移出再插回时，容器的 scrollTop 会归零；
- * 路由的 scrollBehavior 只管 window，救不了容器滚动，所以这里自己存。
+ * 记录容器滚动位置：滚动时实时写，而不是在 onDeactivated 里读。
+ *
+ * 为什么不能用 onDeactivated：keep-alive 会先把 DOM 移进隐藏容器，
+ * 之后才触发 deactivated 钩子——那时 scrollTop 已经是 0，
+ * 存下来就是 0，表现为「从详情返回后回到顶部」。
+ *
+ * 为什么还需要 onActivated：路由的 scrollBehavior 只管 window.scrollTo，
+ * 碰不到内部容器的 scrollTop，只能由组件自己在激活时恢复。
  */
-onDeactivated(() => {
-  savedScrollTop = scrollRef.value ? scrollRef.value.scrollTop : 0
-})
+function rememberScroll() {
+  if (scrollRef.value) savedScrollTop = scrollRef.value.scrollTop
+}
 
 onActivated(() => {
   nextTick(() => {

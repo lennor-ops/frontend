@@ -339,7 +339,7 @@ onMounted(() => {
 .topic-publish-fab {
   position: fixed;
   right: calc(50% - 375px + 16px);
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  bottom: calc(24px + var(--safe-bottom));
   z-index: 50;
   display: inline-flex;
   align-items: center;

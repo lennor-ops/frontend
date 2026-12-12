@@ -71,6 +71,10 @@ onMounted(() => {
   --heimu-primary: #1989fa;
   --heimu-border: #ebedf0;
   --heimu-page-width: 750px;
+
+  /* Capacitor 注入的安全区变量优先，浏览器里退回 env() */
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 * {
@@ -103,6 +107,8 @@ body {
   margin: 0 auto;
   background: var(--heimu-bg);
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.06);
+  /* 顶部让出状态栏；fixed 的 NavBar 会同步下移，placeholder 自动对齐 */
+  padding-top: var(--safe-top);
   /* 这里不能用 overflow-x: hidden。
      按 CSS 规范：当一个轴为 visible、另一个为 hidden/scroll/auto 时，
      visible 会被计算成 auto —— 于是 overflow-y 变成 auto，
@@ -115,7 +121,7 @@ body {
 }
 
 .app-content {
-  min-height: 100vh;
+  min-height: calc(100vh - var(--safe-top));
 }
 
 /* 桌面端把 fixed 的 TabBar 限制在 750px 容器内 */
@@ -130,17 +136,29 @@ body {
 
 /* 桌面端把 fixed 的 NavBar 限制在 750px 容器内 */
 .van-nav-bar--fixed {
+  top: var(--safe-top);
   left: 50% !important;
   width: 100%;
   max-width: var(--heimu-page-width);
   transform: translateX(-50%);
 }
 
+/* Vant 的 safe-area-inset-top 依赖 env()，Android WebView 里常是 0；
+   顶部安全区统一由 .app-shell 的 padding-top 承担，这里不再重复加 */
+.van-nav-bar--safe-area-inset-top {
+  padding-top: 0 !important;
+}
+
+/* 同理，底部安全区改由 Capacitor 注入的变量提供 */
+.van-safe-area-bottom {
+  padding-bottom: var(--safe-bottom) !important;
+}
+
 /* 固定在底部的操作栏（如评论输入框）统一走这个类 */
 .fixed-bottom-bar {
   position: fixed;
   left: 50%;
-  bottom: 0;
+  bottom: var(--safe-bottom);
   transform: translateX(-50%);
   width: 100%;
   max-width: var(--heimu-page-width);
@@ -220,7 +238,7 @@ body {
 
 /* 页面底部安全距离 */
 .safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--safe-bottom);
 }
 
 /* 文章正文：保留换行，禁止富文本渲染 */

@@ -257,13 +257,13 @@ onMounted(loadHistory)
 
 <style scoped>
 .search-page {
-  min-height: 100vh;
+  min-height: calc(100vh - var(--safe-top));
   background: var(--heimu-bg, #f2f3f5);
 }
 
 .search-bar {
   position: sticky;
-  top: 0;
+  top: var(--safe-top);
   z-index: 10;
   background: #fff;
 }

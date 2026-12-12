@@ -24,7 +24,8 @@ const routes = [
     path: '/publish',
     name: 'publish',
     component: () => import('@/views/Publish.vue'),
-    meta: { tabbar: true, requiresAuth: true, title: '发布' }
+    // 发布页是全屏编辑页，不显示底部 TabBar
+    meta: { tabbar: false, requiresAuth: true, title: '发布' }
   },
   {
     path: '/notifications',

@@ -29,6 +29,16 @@ app.use(Vant)
  */
 if (Capacitor.isNativePlatform()) {
   CapacitorApp.addListener('backButton', () => {
+    /**
+     * 页面内有打开的弹层（评论面板等）时，先关弹层，不退页面。
+     * 键盘弹出时系统会先吃掉第一次返回（收键盘），所以用户的实际操作是：
+     * 收键盘 → 关弹层 → 再按才回上一页。
+     */
+    if (typeof window.__heimuBackHandler === 'function') {
+      window.__heimuBackHandler()
+      return
+    }
+
     const current = router.currentRoute.value
 
     if (!current || current.path === '/') {

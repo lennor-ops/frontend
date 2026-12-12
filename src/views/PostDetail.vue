@@ -934,7 +934,20 @@ onMounted(() => {
   window.addEventListener('scroll', onPageScroll, { passive: true })
 })
 
+/**
+ * 把「关闭评论面板」注册为返回键的最高优先级。
+ * main.js 的 backButton 监听会先调用它，弹层关掉之前不会退页面。
+ */
+watch(showCommentPanel, (visible) => {
+  window.__heimuBackHandler = visible
+    ? () => {
+        showCommentPanel.value = false
+      }
+    : null
+})
+
 onBeforeUnmount(() => {
+  window.__heimuBackHandler = null
   window.removeEventListener('scroll', onPageScroll)
 })
 </script>

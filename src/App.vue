@@ -1,7 +1,7 @@
 <template>
   <div class="app-shell">
     <!-- 页面内容：列表页用 keep-alive 缓存，从详情返回时保留数据和滚动位置 -->
-    <div class="app-content">
+    <div class="app-content" :class="{ 'has-tabbar': showTabbar }">
       <router-view v-slot="{ Component }">
         <keep-alive :exclude="excludeViews">
           <component :is="Component" />
@@ -25,6 +25,7 @@ import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useNotificationStore } from '@/stores/notification'
+import { emitTabRetap } from '@/utils/tabBus'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -56,9 +57,11 @@ const excludeViews = [
  * 但用户主动再点一次同一个 Tab，意思就是「我要从头看」。
  */
 function onTabClick(path) {
-  if (route.path === path) {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
+  if (route.path !== path) return
+  // 其它 Tab 页面是 window 滚动，这里直接回顶；
+  // 首页改成容器滚动了，window 滚不动，由页面自己回顶并重新加载第一页。
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+  emitTabRetap(path)
 }
 
 const badge = computed(() => {
@@ -157,6 +160,15 @@ body {
 
 .app-content {
   min-height: 100vh;
+}
+
+/*
+ * 有 TabBar 时内容区高度要减去 TabBar 的 placeholder（50px + 安全区）。
+ * 否则「内容 100vh + placeholder」会让整页多出 64px 可滚动空白。
+ * 首页用 fixed 布局不占文档流，就是靠这条保证整页不滚。
+ */
+.app-content.has-tabbar {
+  min-height: calc(100vh - 50px - var(--safe-bottom));
 }
 
 /* 桌面端把 fixed 的 TabBar 限制在 750px 容器内 */

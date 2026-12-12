@@ -40,6 +40,8 @@
       <button type="button" @click="goLogin">去登录</button>
     </div>
 
+    <!-- 列表滚动区：固定高度容器，滚动条只在这里出现（header 下方、TabBar 上方） -->
+    <div ref="scrollRef" class="home-scroll">
     <van-pull-refresh v-model="refreshing" class="home-refresh" @refresh="onRefresh">
       <div class="home-body">
         <!-- 加载失败（列表为空） -->
@@ -96,13 +98,24 @@
         </template>
       </div>
     </van-pull-refresh>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  watch
+} from 'vue'
 import { onPostUpdated } from '@/utils/postBus'
+import { onTabRetap } from '@/utils/tabBus'
 import { clientLog } from '@/utils/clientLog'
 import { useRouter } from 'vue-router'
 import { postApi, topicApi, PAGE_SIZE } from '@/api'
@@ -112,6 +125,7 @@ import PostCard from '@/components/PostCard.vue'
 
 onBeforeUnmount(() => {
   if (offPostUpdated) offPostUpdated()
+  if (offTabRetap) offTabRetap()
 })
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -129,6 +143,8 @@ const homeAvatarBroken = ref(false)
 
 const nextCursor = ref('')
 const listRef = ref(null)
+/** 列表滚动容器（容器滚动，滚动条才不会贯穿整屏） */
+const scrollRef = ref(null)
 
 /** 请求序号：快速切换 / 刷新时丢弃过期响应 */
 let fetchSeq = 0
@@ -286,6 +302,38 @@ async function onLoad() {
   }
 }
 
+/**
+ * 重新加载第一页，只保留一页数据（20 条）。
+ *
+ * 与下拉刷新的区别：不显示下拉动画、不需要手势；
+ * 用于「再点一次首页 Tab」这种明确的「给我看最新的」语义。
+ */
+async function reloadFirstPage() {
+  posts.value = []
+  nextCursor.value = ''
+  finished.value = false
+  loadError.value = false
+  initialLoading.value = true
+  loading.value = true
+  await fetchList(true)
+  await nextTick()
+  listRef.value?.check?.()
+}
+
+/**
+ * keep-alive 把 DOM 移出再插回时，容器的 scrollTop 会归零；
+ * 路由的 scrollBehavior 只管 window，救不了容器滚动，所以这里自己存。
+ */
+onDeactivated(() => {
+  savedScrollTop = scrollRef.value ? scrollRef.value.scrollTop : 0
+})
+
+onActivated(() => {
+  nextTick(() => {
+    if (scrollRef.value) scrollRef.value.scrollTop = savedScrollTop
+  })
+})
+
 /** 下拉刷新：重置全部状态后重新拉第一页 */
 async function onRefresh() {
   // 列表清空期间也要标记加载中，否则空列表会被 van-list 判定成"触底"
@@ -326,6 +374,9 @@ function goMe() {
 }
 
 let offPostUpdated = null
+let offTabRetap = null
+/** 容器滚动的保存位置（keep-alive 移出 DOM 时 scrollTop 会归零） */
+let savedScrollTop = 0
 
 /**
  * 登录态切换时首页的数据源会变：
@@ -346,7 +397,7 @@ watch(
     finished.value = false
     loading.value = true
     initialLoading.value = true
-    window.scrollTo({ top: 0 })
+    if (scrollRef.value) scrollRef.value.scrollTop = 0
     fetchList(true)
   }
 )
@@ -356,6 +407,13 @@ onMounted(async () => {
   offPostUpdated = onPostUpdated((patch) => {
     const target = posts.value.find((item) => String(item.id) === String(patch.id))
     if (target) Object.assign(target, patch)
+  })
+
+  // 再点一次首页 Tab：回到顶部并重新加载第一页（只保留一页数据）
+  offTabRetap = onTabRetap(({ path }) => {
+    if (path !== '/') return
+    if (scrollRef.value) scrollRef.value.scrollTop = 0
+    reloadFirstPage()
   })
 
   // 首屏加载期间必须标记 loading：否则此时列表是空的，
@@ -370,14 +428,40 @@ onMounted(async () => {
 
 <style scoped>
 .home-page {
-  /* TabBar 是 fixed + placeholder(50px + 安全区)，这里减掉，页面正好一屏 */
-  min-height: calc(100vh - 50px - var(--safe-bottom));
+  /**
+   * 固定高度 + 容器内滚动。
+   *
+   * 原来是 window 滚动，滚动条是视口级的，从屏幕最顶一直画到最底（穿过 header
+   * 和 TabBar）。改成 fixed 容器后，滚动条只在列表区：header 下方、TabBar 上方。
+   * bottom 让出 TabBar（50 + 安全区），与 App.vue 的 placeholder 保持一致。
+   */
+  position: fixed;
+  top: 0;
+  bottom: calc(50px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: var(--heimu-page-width);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.home-scroll {
+  flex: 1;
+  min-height: 0;
   padding-bottom: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* 滚到边界时不把事件传给外层 */
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .home-header {
-  position: sticky;
-  top: 0;
+  /* 现在 header 在滚动容器外面，不需要 sticky */
+  position: relative;
+  flex: none;
   z-index: 100;
   display: flex;
   align-items: center;
@@ -502,7 +586,8 @@ onMounted(async () => {
 }
 
 .home-refresh {
-  min-height: calc(100vh - 110px);
+  /* 撑满滚动容器，空白处也能下拉刷新 */
+  min-height: 100%;
 }
 
 .home-body {

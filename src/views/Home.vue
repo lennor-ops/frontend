@@ -103,6 +103,7 @@
 import { assetUrl } from '@/utils/asset'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onPostUpdated } from '@/utils/postBus'
+import { clientLog } from '@/utils/clientLog'
 import { useRouter } from 'vue-router'
 import { postApi, topicApi, PAGE_SIZE } from '@/api'
 import { useUserStore } from '@/stores/user'
@@ -198,6 +199,13 @@ async function fetchList(reset = false) {
   loadError.value = false
   const isFirstPage = posts.value.length === 0
   if (isFirstPage) initialLoading.value = true
+  clientLog('feed.start', {
+    reset,
+    isFirstPage,
+    seq,
+    cursor: (nextCursor.value || '').slice(0, 12),
+    total: posts.value.length
+  })
 
   try {
     if (!isLoggedIn.value) {
@@ -207,6 +215,7 @@ async function fetchList(reset = false) {
       posts.value = items
       nextCursor.value = ''
       finished.value = true
+      clientLog('feed.ok', { seq, guest: true, items: items.length, hasMore: false, next: false, finished: true, total: posts.value.length })
     } else {
       const data = await postApi.getFeed({
         cursor: reset ? '' : nextCursor.value,
@@ -218,10 +227,24 @@ async function fetchList(reset = false) {
       nextCursor.value = (data && data.nextCursor) || ''
       // nextCursor 为空时即使 hasMore 为 true 也无法继续翻页，直接结束
       finished.value = !(data && data.hasMore) || !nextCursor.value
+      clientLog('feed.ok', {
+        seq,
+        items: items.length,
+        hasMore: Boolean(data && data.hasMore),
+        next: Boolean(nextCursor.value),
+        finished: finished.value,
+        total: posts.value.length
+      })
     }
   } catch (e) {
     if (seq !== fetchSeq) return
     loadError.value = true
+    clientLog('feed.fail', {
+      seq,
+      status: (e && (e.status || (e.response && e.response.status))) || 0,
+      message: (e && e.message) || '',
+      total: posts.value.length
+    })
     /**
      * 首屏失败：列表是空的，标记 finished 避免 van-list 空转，页面会显示错误页；
      * 分页失败：绝不能置 finished——否则一次网络抖动就会把「还有数据」变成
@@ -252,15 +275,20 @@ let loadingMore = false
 async function onLoad() {
   // console.log('onLoad', { posts: posts.value.length, finished: finished.value, loadingMore })
   if (finished.value) {
+    clientLog('onload.skip', { reason: 'finished', total: posts.value.length })
     loading.value = false
     return
   }
   // 上一次分页失败：停下来等用户点「重试」，不要自动重试刷屏
   if (loadError.value) {
+    clientLog('onload.skip', { reason: 'loadError', total: posts.value.length })
     loading.value = false
     return
   }
-  if (loadingMore) return
+  if (loadingMore) {
+    clientLog('onload.skip', { reason: 'loadingMore', total: posts.value.length })
+    return
+  }
   loadingMore = true
   try {
     await fetchList(false)

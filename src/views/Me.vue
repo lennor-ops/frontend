@@ -179,7 +179,7 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { adminApi, authApi, userApi, PAGE_SIZE } from '@/api'
@@ -497,6 +497,41 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (offPostUpdated) offPostUpdated()
 })
+
+/**
+ * 登录态变化时重置整页状态。
+ *
+ * 「我的」被 keep-alive 缓存：退出登录 / 换个账号登录后组件不会重新挂载，
+ * onMounted 不再执行。不重置的话，列表、资料、Tab 都停在上一个账号的数据上
+ * （数据串号），finished 也可能停在 true，表现为「刚进页面就暂无更多」。
+ */
+watch(
+  () => userStore.isLoggedIn,
+  (loggedIn) => {
+    profile.value = loggedIn && userStore.user ? { ...userStore.user } : null
+    activeTab.value = 0
+    posts.value = []
+    nextCursor.value = ''
+    finished.value = false
+    error.value = false
+    isAdmin.value = false
+    // 退出登录后要允许重新探测管理员身份（login 时 localStorage 已被清）
+    adminProbed = false
+
+    if (!loggedIn) {
+      loading.value = false
+      initialLoading.value = false
+      refreshing.value = false
+      return
+    }
+
+    loading.value = true
+    initialLoading.value = true
+    loadProfile()
+    fetchList(true)
+    probeAdmin()
+  }
+)
 </script>
 
 <style scoped>

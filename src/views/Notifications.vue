@@ -80,15 +80,17 @@
 
 <script setup>
 import { assetUrl } from '@/utils/asset'
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { notificationApi, PAGE_SIZE } from '@/api'
 import { firstChar, formatTime } from '@/utils/format'
 import { useNotificationStore } from '@/stores/notification'
+import { useUserStore } from '@/stores/user'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
 const notifStore = useNotificationStore()
+const userStore = useUserStore()
 
 const list = ref([])
 const loading = ref(false)
@@ -282,6 +284,37 @@ onMounted(() => {
   loading.value = true
   fetchList(true)
 })
+
+/**
+ * 登录态变化时清空并重拉。
+ *
+ * 「消息」被 keep-alive 缓存且按用户隔离：A 退出、B 登录后如果不清，
+ * 列表里会直接显示 A 的通知（数据串号），已读状态也会跟着错。
+ */
+watch(
+  () => userStore.isLoggedIn,
+  (loggedIn) => {
+    list.value = []
+    nextCursor.value = ''
+    finished.value = false
+    error.value = false
+    readMarked = false
+    Object.keys(brokenAvatars).forEach((key) => delete brokenAvatars[key])
+
+    if (!loggedIn) {
+      loading.value = false
+      initialLoading.value = false
+      refreshing.value = false
+      return
+    }
+
+    loading.value = true
+    initialLoading.value = true
+    fetchList(true).then(() => {
+      nextTick(() => listRef.value?.check?.())
+    })
+  }
+)
 </script>
 
 <style scoped>

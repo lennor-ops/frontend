@@ -79,15 +79,17 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { postApi } from '@/api'
 import { onPostUpdated } from '@/utils/postBus'
+import { useUserStore } from '@/stores/user'
 import PostCard from '@/components/PostCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
+const userStore = useUserStore()
 
 const PAGE_SIZE = 20
 const HISTORY_KEY = 'heimu_search_history'
@@ -268,6 +270,24 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (offPostUpdated) offPostUpdated()
 })
+
+/**
+ * 登录态变化后，搜索结果里的 liked / 计数需要用新身份重取。
+ *
+ * 只在已经搜过的时候重跑，避免用户还没搜索就被清空输入框。
+ * 搜索页同样被 keep-alive 缓存，不能靠重新挂载来刷新。
+ */
+watch(
+  () => userStore.isLoggedIn,
+  () => {
+    if (!searched.value) return
+    posts.value = []
+    nextCursor.value = ''
+    finished.value = false
+    error.value = false
+    fetchList(true)
+  }
+)
 </script>
 
 <style scoped>

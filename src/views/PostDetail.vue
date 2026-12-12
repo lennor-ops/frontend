@@ -249,6 +249,7 @@
           </div>
 
           <van-field
+            ref="commentFieldRef"
             v-model="commentText"
             class="comment-panel__field"
             type="textarea"
@@ -385,10 +386,25 @@ function onPageScroll() {
 }
 /** 评论 / 回复弹层是否可见 */
 const showCommentPanel = ref(false)
+const commentFieldRef = ref(null)
+
+/**
+ * 面板打开后自动聚焦输入框，让键盘直接弹出。
+ * 延迟 320ms 是因为 van-popup 有 300ms 的弹出动画，
+ * 动画没结束就 focus，键盘可能不弹或者面板会跳一下。
+ */
+function focusCommentField() {
+  setTimeout(() => {
+    if (commentFieldRef.value && commentFieldRef.value.focus) {
+      commentFieldRef.value.focus()
+    }
+  }, 320)
+}
 
 function openCommentPanel() {
   if (!requireLogin()) return
   showCommentPanel.value = true
+  focusCommentField()
 }
 
 const showReportSheet = ref(false)
@@ -741,6 +757,7 @@ function startReply(comment) {
     nickname: comment.authorNickname
   }
   showCommentPanel.value = true
+  focusCommentField()
 }
 
 function cancelReply() {
@@ -934,20 +951,7 @@ onMounted(() => {
   window.addEventListener('scroll', onPageScroll, { passive: true })
 })
 
-/**
- * 把「关闭评论面板」注册为返回键的最高优先级。
- * main.js 的 backButton 监听会先调用它，弹层关掉之前不会退页面。
- */
-watch(showCommentPanel, (visible) => {
-  window.__heimuBackHandler = visible
-    ? () => {
-        showCommentPanel.value = false
-      }
-    : null
-})
-
 onBeforeUnmount(() => {
-  window.__heimuBackHandler = null
   window.removeEventListener('scroll', onPageScroll)
 })
 </script>

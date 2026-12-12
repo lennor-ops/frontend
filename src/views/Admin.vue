@@ -552,7 +552,7 @@ onMounted(() => {
 <style scoped>
 .admin-page {
   min-height: 100vh;
-  padding-bottom: 24px;
+  padding-bottom: calc(24px + var(--safe-bottom));
 }
 
 .nav-action {

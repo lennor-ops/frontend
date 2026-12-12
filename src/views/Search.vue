@@ -263,7 +263,8 @@ onMounted(loadHistory)
 
 .search-bar {
   position: sticky;
-  top: var(--safe-top);
+  top: 0;
+  padding-top: var(--safe-top);
   z-index: 10;
   background: #fff;
 }

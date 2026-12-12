@@ -1,17 +1,21 @@
 <template>
   <div class="app-shell">
-    <!-- 页面内容 -->
+    <!-- 页面内容：列表页用 keep-alive 缓存，从详情返回时保留数据和滚动位置 -->
     <div class="app-content">
-      <router-view />
+      <router-view v-slot="{ Component }">
+        <keep-alive :exclude="excludeViews">
+          <component :is="Component" />
+        </keep-alive>
+      </router-view>
     </div>
 
     <!-- 底部 TabBar：仅在 meta.tabbar 为 true 的页面显示 -->
     <van-tabbar v-if="showTabbar" route fixed placeholder safe-area-inset-bottom>
-      <van-tabbar-item to="/" icon="home-o">首页</van-tabbar-item>
-      <van-tabbar-item to="/topics" icon="apps-o">板块</van-tabbar-item>
-      <van-tabbar-item to="/publish" icon="add-o">发布</van-tabbar-item>
-      <van-tabbar-item to="/notifications" icon="chat-o" :badge="badge">消息</van-tabbar-item>
-      <van-tabbar-item to="/me" icon="user-o">我的</van-tabbar-item>
+      <van-tabbar-item to="/" icon="home-o" @click="onTabClick('/')">首页</van-tabbar-item>
+      <van-tabbar-item to="/topics" icon="apps-o" @click="onTabClick('/topics')">板块</van-tabbar-item>
+      <van-tabbar-item to="/publish" icon="add-o" @click="onTabClick('/publish')">发布</van-tabbar-item>
+      <van-tabbar-item to="/notifications" icon="chat-o" :badge="badge" @click="onTabClick('/notifications')">消息</van-tabbar-item>
+      <van-tabbar-item to="/me" icon="user-o" @click="onTabClick('/me')">我的</van-tabbar-item>
     </van-tabbar>
   </div>
 </template>
@@ -30,6 +34,32 @@ const notifStore = useNotificationStore()
 const unreadCount = computed(() => notifStore.unreadCount)
 
 const showTabbar = computed(() => Boolean(route.meta && route.meta.tabbar))
+
+/**
+ * 不缓存的路由组件（按 SFC 文件名匹配）。
+ * 详情、编辑、后台这类页面每次进入都应该重新拉数据，
+ * 缓存反而会看到上一个帖子的旧内容。
+ */
+const excludeViews = [
+  'PostDetail',
+  'TopicDetail',
+  'Publish',
+  'EditPost',
+  'Admin',
+  'UserProfile',
+  'Login'
+]
+
+/**
+ * 再次点击当前 Tab：回到列表顶部。
+ * 这是主流社区产品的通用规则——从详情返回保留位置，
+ * 但用户主动再点一次同一个 Tab，意思就是「我要从头看」。
+ */
+function onTabClick(path) {
+  if (route.path === path) {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
 
 const badge = computed(() => {
   if (!userStore.isLoggedIn || unreadCount.value <= 0) return ''
@@ -107,8 +137,6 @@ body {
   margin: 0 auto;
   background: var(--heimu-bg);
   box-shadow: 0 0 16px rgba(0, 0, 0, 0.06);
-  /* 顶部让出状态栏；fixed 的 NavBar 会同步下移，placeholder 自动对齐 */
-  padding-top: var(--safe-top);
   /* 这里不能用 overflow-x: hidden。
      按 CSS 规范：当一个轴为 visible、另一个为 hidden/scroll/auto 时，
      visible 会被计算成 auto —— 于是 overflow-y 变成 auto，
@@ -121,7 +149,7 @@ body {
 }
 
 .app-content {
-  min-height: calc(100vh - var(--safe-top));
+  min-height: 100vh;
 }
 
 /* 桌面端把 fixed 的 TabBar 限制在 750px 容器内 */
@@ -136,17 +164,20 @@ body {
 
 /* 桌面端把 fixed 的 NavBar 限制在 750px 容器内 */
 .van-nav-bar--fixed {
-  top: var(--safe-top);
+  top: 0;
   left: 50% !important;
   width: 100%;
   max-width: var(--heimu-page-width);
   transform: translateX(-50%);
+  /* 必须盖住状态栏区域，滚动内容才不会从导航栏上方穿出来 */
+  z-index: 100;
 }
 
-/* Vant 的 safe-area-inset-top 依赖 env()，Android WebView 里常是 0；
-   顶部安全区统一由 .app-shell 的 padding-top 承担，这里不再重复加 */
+/* Vant 自带的 safe-area-inset-top 依赖 env()，Android WebView 里常是 0；
+   改用 Capacitor 注入的 --safe-top。导航栏覆盖状态栏区域，
+   内容靠 padding-top 让出，滚动时才不会从导航栏上方穿出来。 */
 .van-nav-bar--safe-area-inset-top {
-  padding-top: 0 !important;
+  padding-top: var(--safe-top);
 }
 
 /* 同理，底部安全区改由 Capacitor 注入的变量提供 */

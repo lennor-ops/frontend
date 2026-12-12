@@ -320,13 +320,13 @@ async function onRegisterSubmit() {
 .login-page {
   position: relative;
   min-height: 100vh;
-  padding: 0 0 24px;
+  padding: var(--safe-top) 0 24px;
   background: linear-gradient(180deg, #e8f3ff 0%, #f7f8fa 42%, #f7f8fa 100%);
 }
 
 .login-back {
   position: absolute;
-  top: 12px;
+  top: calc(12px + var(--safe-top));
   left: 12px;
   z-index: 2;
   display: inline-flex;

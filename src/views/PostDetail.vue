@@ -813,7 +813,7 @@ onMounted(loadPost)
 <style scoped>
 .post-detail-page {
   min-height: 100vh;
-  padding-bottom: 92px;
+  padding-bottom: calc(92px + var(--safe-bottom));
 }
 
 .page-loading {

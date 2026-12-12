@@ -267,7 +267,7 @@ onMounted(() => {
 <style scoped>
 .topic-detail-page {
   min-height: 100vh;
-  padding-bottom: 88px;
+  padding-bottom: calc(88px + var(--safe-bottom));
 }
 
 .topic-hero {

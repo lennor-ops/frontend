@@ -104,7 +104,7 @@ onMounted(loadTopics)
 }
 
 .page-header {
-  padding: 18px 16px 14px;
+  padding: calc(18px + var(--safe-top)) 16px 14px;
   background: #fff;
 }
 

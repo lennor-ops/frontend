@@ -355,7 +355,7 @@ onMounted(() => {
 <style scoped>
 .user-page {
   min-height: 100vh;
-  padding-bottom: 16px;
+  padding-bottom: calc(16px + var(--safe-bottom));
 }
 
 .page-loading {

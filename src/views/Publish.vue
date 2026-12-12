@@ -306,7 +306,7 @@ onMounted(loadTopics)
 <style scoped>
 .publish-page {
   min-height: 100vh;
-  padding-bottom: 32px;
+  padding-bottom: calc(32px + var(--safe-bottom));
   background: #f7f8fa;
 }
 

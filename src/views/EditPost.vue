@@ -254,7 +254,7 @@ onMounted(loadPost)
 <style scoped>
 .edit-post-page {
   min-height: 100vh;
-  padding-bottom: 20px;
+  padding-bottom: calc(20px + var(--safe-bottom));
 }
 
 .page-loading {

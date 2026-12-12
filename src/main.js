@@ -44,4 +44,26 @@ if (Capacitor.isNativePlatform()) {
   })
 }
 
+/**
+ * 安全区变量兜底。
+ *
+ * Capacitor 的 SystemBars（insetsHandling: 'css'）会把安全区注入成
+ * --safe-area-inset-*，但不同版本注入的值可能是无单位数字，注入时机也可能偏晚。
+ * 这里统一换算成 px 写到 --safe-top / --safe-bottom，CSS 只认这两个变量。
+ */
+function syncSafeArea() {
+  const style = getComputedStyle(document.documentElement)
+  const toPx = (name) => {
+    const raw = style.getPropertyValue(name).trim()
+    const num = parseFloat(raw)
+    return Number.isFinite(num) && num > 0 ? num + 'px' : '0px'
+  }
+  document.documentElement.style.setProperty('--safe-top', toPx('--safe-area-inset-top'))
+  document.documentElement.style.setProperty('--safe-bottom', toPx('--safe-area-inset-bottom'))
+}
+
+syncSafeArea()
+setTimeout(syncSafeArea, 300)
+setTimeout(syncSafeArea, 1000)
+
 app.mount('#app')

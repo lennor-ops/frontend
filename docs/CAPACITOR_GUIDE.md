@@ -486,6 +486,10 @@ grep "CLIENT_LOG" /tmp/heimu-backend.log | grep "feed\." | tail -40
 
 **结论**：接受现状。不要再往这个方向投入（除非愿意用 JS 接管滚动，代价是重写下拉刷新/分页/位置恢复）。
 
+> **2026-12-13 实测补充**：真的用 JS 接管了一次（`09a544e`：`touchmove` preventDefault + 手动 `scrollTop`
+> + rAF 惯性）。速度和惯性确实能调到接近原生 App，但**上滑时偶发抖一帧**——主线程算出的位置要和
+> 合成器已有偏移对齐一次，调参无效，已回退（`b662a88`）。详见第 12 节。
+
 ---
 
 ## 9. 构建与调试
@@ -557,3 +561,58 @@ http://192.168.2.78:8080/upload/2026/12/<文件名>.apk
 5. 应用图标/启动页换成正式素材
 6. 移除或收敛 `client-log` 埋点（如果不想在生产暴露）
 7. `VITE_API_BASE_URL` 换成生产域名
+
+---
+
+## 12. 滚动与下拉刷新（2026-12-13）
+
+### 12.1 首页为什么改成容器滚动
+
+滚动条是视口级的：只要页面用 window 滚动，那条滚动条就会从屏幕最顶画到最底，穿过 header 和 TabBar。
+要做到「只在列表区显示」，只能让列表在自己的滚动容器里滚：
+
+```css
+.xxx-page  { position: fixed; top: 0; bottom: calc(50px + var(--safe-bottom));
+             display: flex; flex-direction: column; overflow: hidden; }
+.xxx-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+```
+
+配套两件事：
+
+1. `App.vue` 的 `.app-content.has-tabbar` 高度要减去 TabBar（`calc(100vh - 50px - 安全区)`），
+   否则「内容 100vh + placeholder」会多出 64px 可滚动空白。
+2. **WebView 不给内部容器绘制原生滚动条**，必须用 `::-webkit-scrollbar` 自绘（4px 淡灰），
+   否则改完一条滚动条都看不见。
+
+### 12.2 自写 PullRefresh（替代 van-pull-refresh）
+
+`van-pull-refresh` 是 1:1 位移、松手线性弹回，真机上「一拉就到底、一下弹回」，观感廉价。
+
+`components/PullRefresh.vue` 的规则：
+
+| 参数 | 值 | 作用 |
+|---|---|---|
+| 阻尼 | 前 80px ×0.55，之后 ×0.28 | 越拉越沉 |
+| 上限 | 120px | 防止拉出天际 |
+| 触发阈值 | 62px | 超过才进入刷新 |
+| 停留高度 | 50px | 刷新时头部固定高度 |
+| 回弹曲线 | `cubic-bezier(0.34, 1.28, 0.64, 1)` | 轻微过冲，接近弹簧 |
+
+只在「最近滚动容器 `scrollTop === 0`」时接管，横向手势优先放弃，所以不会抢详情页的左右滑。
+刷新中由父组件把 `v-model` 置回 `false`，组件 `watch` 到后弹回——不弹回会一直停在 50px。
+
+### 12.3 JS 接管滚动：能改手感，但会抖一帧
+
+做过一次（`09a544e`）：`touchmove` 里 `preventDefault`，手动 `scrollTop -= dy * 0.75`，
+松手后用 `requestAnimationFrame` 跑惯性（每帧 ×0.92，初速度上限 2.4px/ms）。
+
+结果：速度和惯性确实接近原生 App，但**上滑时偶发抖一帧**。
+
+原因：`scrollTop` 由主线程写，而 WebView 的滚动偏移在合成器线程。每帧写一次，
+两边就要对齐一次，遇到时序抖动就会回跳一帧。调 `scale` / `friction` 无效，已回退（`b662a88`）。
+
+### 12.4 结论
+
+- 下拉刷新：自己写，已经能达到可接受的手感。
+- 列表 fling：**接受原生行为**。想再进一步只能 transform 移动内容（约等于重写列表）或换 Flutter
+  （评估见 `PROJECT_HANDOFF.md` 9.9）。

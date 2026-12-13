@@ -8,7 +8,7 @@
 
     <!-- 滚动区：固定高度容器，滚动条只在这里出现（header 下、TabBar 上） -->
     <div ref="scrollRef" class="notify-scroll" @scroll.passive="rememberScroll">
-    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+    <PullRefresh v-model="refreshing" @refresh="onRefresh">
       <div class="notify-body">
         <EmptyState
           v-if="error && !list.length"
@@ -76,7 +76,7 @@
           </div>
         </template>
       </div>
-    </van-pull-refresh>
+    </PullRefresh>
     </div>
   </div>
 </template>
@@ -99,6 +99,7 @@ import { firstChar, formatTime } from '@/utils/format'
 import { useNotificationStore } from '@/stores/notification'
 import { useUserStore } from '@/stores/user'
 import { onTabRetap } from '@/utils/tabBus'
+import PullRefresh from '@/components/PullRefresh.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()

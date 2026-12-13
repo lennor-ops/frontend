@@ -42,7 +42,7 @@
 
     <!-- 列表滚动区：固定高度容器，滚动条只在这里出现（header 下方、TabBar 上方） -->
     <div ref="scrollRef" class="home-scroll" @scroll.passive="rememberScroll">
-    <van-pull-refresh v-model="refreshing" class="home-refresh" @refresh="onRefresh">
+    <PullRefresh v-model="refreshing" class="home-refresh" @refresh="onRefresh">
       <div class="home-body">
         <!-- 加载失败（列表为空） -->
         <EmptyState
@@ -97,7 +97,7 @@
           </div>
         </template>
       </div>
-    </van-pull-refresh>
+    </PullRefresh>
     </div>
   </div>
 </template>
@@ -126,6 +126,7 @@ onBeforeUnmount(() => {
   if (offPostUpdated) offPostUpdated()
   if (offTabRetap) offTabRetap()
 })
+import PullRefresh from '@/components/PullRefresh.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()
@@ -629,7 +630,7 @@ onMounted(async () => {
 .post-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .home-guest-footer {

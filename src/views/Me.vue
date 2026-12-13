@@ -83,7 +83,7 @@
       <van-tab title="收藏" />
     </van-tabs>
 
-    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+    <PullRefresh v-model="refreshing" @refresh="onRefresh">
       <div class="me-list">
         <EmptyState
           v-if="error && !posts.length"
@@ -131,7 +131,7 @@
           </div>
         </template>
       </div>
-    </van-pull-refresh>
+    </PullRefresh>
     </div>
 
     <!-- 编辑资料弹层 -->
@@ -202,6 +202,7 @@ import { firstChar, formatCount } from '@/utils/format'
 import { onPostUpdated } from '@/utils/postBus'
 import { onTabRetap } from '@/utils/tabBus'
 import PostCard from '@/components/PostCard.vue'
+import PullRefresh from '@/components/PullRefresh.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const router = useRouter()

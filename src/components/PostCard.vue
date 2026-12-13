@@ -143,7 +143,7 @@ function goDetail() {
 .post-card__body {
   display: flex;
   gap: 10px;
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .post-card__text {
@@ -208,7 +208,7 @@ function goDetail() {
 }
 /* 小黑盒风格：更大的标题、更轻的辅助信息 */
 .post-card {
-  padding: 14px 16px;
+  padding: 16px;
   border-radius: 12px;
 }
 
@@ -243,13 +243,13 @@ function goDetail() {
 }
 
 .post-card__cover {
-  width: 96px;
-  height: 96px;
+  width: 104px;
+  height: 104px;
   border-radius: 10px;
 }
 
 .post-card__foot {
-  margin-top: 12px;
+  margin-top: 14px;
   font-size: 12px;
   color: var(--hm-text-3);
 }

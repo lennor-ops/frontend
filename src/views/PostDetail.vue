@@ -162,6 +162,11 @@
             >
               最新
             </button>
+            <van-loading
+              v-if="commentSortLoading"
+              class="comment-sort__loading"
+              size="12px"
+            />
           </div>
         </div>
 
@@ -365,6 +370,8 @@ const comments = ref([])
 const commentCursor = ref('')
 /** 评论排序：hot = 点赞数倒序，new = 时间倒序。两种排序的游标不通用，切换必须重置 */
 const commentSort = ref('hot')
+/** 切换排序时的轻量 loading：只影响排序按钮旁的小圈，不占列表位置 */
+const commentSortLoading = ref(false)
 const commentHasMore = ref(false)
 const commentLoading = ref(false)
 const commentInitialLoading = ref(false)
@@ -742,20 +749,44 @@ function retryComments() {
   loadComments(true)
 }
 
+/** 切换排序的请求序号：快速连点只认最后一次响应 */
+let sortSeq = 0
+
 /**
  * 切换评论排序。
  *
- * 必须清空列表并丢弃游标：热门排序的游标是 (like_count, id)，
- * 时间排序是 (created_at, id)。拿旧游标去请求新排序会错位，甚至整页被跳过。
+ * 两个约束：
+ * 1. 必须丢弃旧游标：热门排序的游标是 (like_count, id)，时间排序是 (created_at, id)，
+ *    拿旧游标请求新排序会错位，甚至整页被跳过。
+ * 2. **不能清空列表、不能置 commentInitialLoading**：评论区一旦变成「评论加载中」占位，
+ *    整块高度骤降，浏览器会把滚动位置往回收，表现就是「整页抖一下」（连正文都像重绘了）。
+ *    这里保留旧列表，等新数据回来原地替换。
  */
-function changeCommentSort(sort) {
-  if (commentSort.value === sort) return
+async function changeCommentSort(sort) {
+  if (commentSort.value === sort || !post.value) return
+  const seq = ++sortSeq
   commentSort.value = sort
-  comments.value = []
-  commentCursor.value = ''
-  commentHasMore.value = false
-  commentError.value = false
-  loadComments(true)
+  commentSortLoading.value = true
+
+  try {
+    const data = await commentApi.getComments(post.value.id, {
+      cursor: '',
+      size: 20,
+      sort
+    })
+    // 快速连点时，只让最后一次请求写结果
+    if (seq !== sortSeq) return
+    comments.value = data && Array.isArray(data.items) ? data.items : []
+    commentCursor.value = (data && data.nextCursor) || ''
+    commentHasMore.value = Boolean(data && data.hasMore) && Boolean(commentCursor.value)
+    commentError.value = false
+  } catch (e) {
+    if (seq !== sortSeq) return
+    // 保持旧列表不动，只提示失败——比清空后报错温和得多
+    showToast('切换排序失败，请重试')
+  } finally {
+    if (seq === sortSeq) commentSortLoading.value = false
+  }
 }
 
 /** 获取某条顶级评论的楼中楼状态（没有时返回不可变空对象） */
@@ -989,6 +1020,9 @@ watch(postId, (val) => {
 })
 
 function resetPage() {
+  // 丢弃在途的排序切换请求，避免旧数据写回新帖子
+  sortSeq += 1
+  commentSortLoading.value = false
   post.value = null
   author.value = null
   error.value = false
@@ -1147,6 +1181,11 @@ onBeforeUnmount(() => {
 .comment-sort__item.is-active {
   color: #1989fa;
   font-weight: 600;
+}
+
+.comment-sort__loading {
+  display: inline-flex;
+  align-items: center;
 }
 
 .page-loading {

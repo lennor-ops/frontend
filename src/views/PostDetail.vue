@@ -162,11 +162,10 @@
             >
               最新
             </button>
-            <van-loading
-              v-if="commentSortLoading"
-              class="comment-sort__loading"
-              size="12px"
-            />
+            <!-- 容器常驻、只切换图标：避免 loading 出现/消失时挤动两个按钮 -->
+            <span class="comment-sort__loading">
+              <van-loading v-if="commentSortLoading" size="12px" />
+            </span>
           </div>
         </div>
 
@@ -1176,6 +1175,12 @@ onBeforeUnmount(() => {
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
+  /*
+   * 定宽 + 居中：激活态会把 font-weight 从 400 提到 600，
+   * 中文两个字加粗后会变宽；不定宽的话两个按钮会互相挤动（切换时抖一下）。
+   */
+  width: 32px;
+  text-align: center;
 }
 
 .comment-sort__item.is-active {
@@ -1186,6 +1191,10 @@ onBeforeUnmount(() => {
 .comment-sort__loading {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  /* 固定占位：图标出现/消失不改变排序区宽度 */
+  width: 12px;
+  height: 12px;
 }
 
 .page-loading {

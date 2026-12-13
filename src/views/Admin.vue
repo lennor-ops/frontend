@@ -71,6 +71,17 @@
               </span>
             </div>
 
+            <div v-if="item.aiDecision" class="admin-ai">
+              <span class="admin-ai__title">
+                AI 建议：{{ aiDecisionText(item.aiDecision) }}
+                <template v-if="item.aiScore !== null && item.aiScore !== undefined">
+                  （{{ item.aiScore }}）
+                </template>
+              </span>
+              <span v-if="item.aiCategories" class="admin-ai__meta">类别：{{ item.aiCategories }}</span>
+              <p v-if="item.aiReason" class="admin-ai__reason">{{ item.aiReason }}</p>
+            </div>
+
             <div class="admin-actions">
               <van-button
                 size="small"
@@ -304,6 +315,20 @@ function bizTypeText(type) {
       return '用户'
     default:
       return type || '内容'
+  }
+}
+
+/** AI 审核结论 → 中文，管理员扫一眼就知道 AI 想干什么 */
+function aiDecisionText(decision) {
+  switch (decision) {
+    case 'PASS':
+      return '通过'
+    case 'REVIEW':
+      return '存疑'
+    case 'REJECT':
+      return '违规'
+    default:
+      return decision || '—'
   }
 }
 
@@ -642,6 +667,30 @@ onMounted(() => {
   margin-top: 10px;
   font-size: 12px;
   color: #969799;
+}
+
+.admin-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #eef4ff;
+  font-size: 12px;
+  color: #646566;
+}
+
+.admin-ai__title {
+  font-weight: 600;
+  color: #2f6fed;
+}
+
+.admin-ai__reason {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .admin-actions {

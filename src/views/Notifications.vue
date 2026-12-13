@@ -99,6 +99,7 @@ import { firstChar, formatTime } from '@/utils/format'
 import { useNotificationStore } from '@/stores/notification'
 import { useUserStore } from '@/stores/user'
 import { onTabRetap } from '@/utils/tabBus'
+import { useSmoothScroll } from '@/composables/useSmoothScroll'
 import PullRefresh from '@/components/PullRefresh.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
@@ -116,6 +117,9 @@ const nextCursor = ref('')
 const listRef = ref(null)
 /** 列表滚动容器（容器滚动，滚动条才不会贯穿整屏） */
 const scrollRef = ref(null)
+
+// 接管滚动：手指位移缩放 + 自定义惯性（原生 fling 的初速度和摩擦都改不了）
+useSmoothScroll(scrollRef)
 
 const brokenAvatars = reactive({})
 

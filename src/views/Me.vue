@@ -201,7 +201,6 @@ import { useUserStore } from '@/stores/user'
 import { firstChar, formatCount } from '@/utils/format'
 import { onPostUpdated } from '@/utils/postBus'
 import { onTabRetap } from '@/utils/tabBus'
-import { useSmoothScroll } from '@/composables/useSmoothScroll'
 import PostCard from '@/components/PostCard.vue'
 import PullRefresh from '@/components/PullRefresh.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -230,9 +229,6 @@ const nextCursor = ref('')
 const listRef = ref(null)
 /** 列表滚动容器（容器滚动，滚动条才不会贯穿整屏） */
 const scrollRef = ref(null)
-
-// 接管滚动：手指位移缩放 + 自定义惯性（原生 fling 的初速度和摩擦都改不了）
-useSmoothScroll(scrollRef)
 
 /** 请求序号：切换 Tab / 下拉刷新时丢弃过期响应 */
 let fetchSeq = 0
